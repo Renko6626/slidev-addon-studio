@@ -1,6 +1,6 @@
 # Slidev Studio 客户端 0.5.4
 
-Windows x64 便携版提供轻量 ZIP 和完整离线 ZIP。完整解压到可写目录后运行 `Slidev Studio.exe`。
+Windows x64 轻量版和完整离线版均内置 Studio addon 0.5.4。新建工程即可从“插入 → 插入表格”创建表格，从“开始 → 字体”选择或导入字体。完整解压到可写目录后运行 `Slidev Studio.exe`。
 
 ## 完整版的依赖复用
 
@@ -10,6 +10,6 @@ Windows x64 便携版提供轻量 ZIP 和完整离线 ZIP。完整解压到可�
 
 ## Windows 实机验收与编辑器更新
 
-完整离线 ZIP 已在 Windows x64 双 NTFS 卷通过端到端验收。连续新建两个工程的依赖下载数均为 0，第二个工程新增约 26.2 MiB 文件分配空间。已验证编辑保存、重开、另存、工程 ZIP 导入及独立网页播放。
+桌面 0.5.4 的上一批完整版（内置 addon 0.5.3）已在 Windows x64 双 NTFS 卷通过端到端验收。连续新建两个工程的依赖下载数均为 0，第二个工程新增约 26.2 MiB 文件分配空间。已验证编辑保存、重开、另存、工程 ZIP 导入及独立网页播放。
 
-两个桌面 ZIP 均随附 Windows 验收时使用的 Studio addon 0.5.3。本页另提供 `slidev-addon-studio-0.5.4.tgz`，其中包含可编辑表格和新版字体菜单。已有工程可从“文件 → 检查 Studio 更新”安装 npm 上的 0.5.4。要为新建工程使用新版，请先在欢迎页下载 Studio 更新。[npm 包](https://www.npmjs.com/package/@renko_1055/slidev-addon-studio/v/0.5.4)
+此次更新替换了同名 ZIP 及校验表。已下载上一批 0.5.4 的用户可从本页重新下载，也可在欢迎页下载 Studio 更新。已有工程可通过“文件 → 检查 Studio 更新”升级。完整版的随包锁文件和缓存适用于新版标准工程。[独立 addon 0.5.4](https://www.npmjs.com/package/@renko_1055/slidev-addon-studio/v/0.5.4)

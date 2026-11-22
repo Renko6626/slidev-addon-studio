@@ -19,7 +19,7 @@ Git services and a workbench are not required.
 Studio addon `0.5.4` adds editable tables and a searchable font menu.
 The stable Windows x64 desktop client is `0.5.4`. Download the [lightweight or offline ZIP](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.4), extract it to a writable folder, and run `Slidev Studio.exe`.
 
-Both desktop ZIPs include the Windows-tested addon `0.5.3`. In an existing project, **File → Check Studio updates** installs addon `0.5.4` from npm. To use it for new projects, download the update from the welcome screen. The [standalone addon 0.5.4 archive](https://github.com/Renko6626/slidev-addon-studio/releases/download/desktop-v0.5.4/slidev-addon-studio-0.5.4.tgz) is also available from the desktop release. The offline ZIP includes the dependencies for its bundled version.
+Both Windows ZIPs bundle Studio addon `0.5.4`. New projects include editable tables and the font picker on first launch. The full ZIP also includes the standard project's offline dependencies. For an existing project, use **File → Check Studio updates** to upgrade its editor.
 See [delivery and validation records](docs/status.md) for checks and limitations.
 
 To try the current source:

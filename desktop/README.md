@@ -2,7 +2,7 @@
 
 Windows x64，分发 ZIP 直接使用 Electron 自带的 Node。用户无需安装 Node、pnpm、Docker 或工作台服务。轻量版随附 Studio，缺少的依赖安装时联网获取。完整版额外随附标准工程的 Windows x64 依赖缓存。两者采用同一安装和更新流程。
 
-Studio 与桌面壳可以独立更新。桌面稳定版 0.5.4 提供轻量版和完整版，均随附通过 Windows 验收的 Studio 0.5.3。已有工程可从“文件 → 检查 Studio 更新”安装 npm 上的 addon 0.5.4，使用可编辑表格与新版字体菜单。正式版下载页也附有同一份 addon 归档。[下载桌面 0.5.4](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.4)
+Studio 与桌面壳可以独立更新。桌面稳定版 0.5.4 提供轻量版和完整版，均随附 Studio addon 0.5.4。新建工程即可使用表格和字体菜单，完整版支持离线新建。已有工程可从“文件 → 检查 Studio 更新”安装 npm 上的 addon 0.5.4，使用可编辑表格与新版字体菜单。正式版下载页也附有同一份 addon 归档。[下载桌面 0.5.4](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.4)
 
 ## 使用
 
@@ -124,7 +124,7 @@ pnpm release:build --offline    # 需要时再制作离线版
 pnpm release:publish --dry-run  # 检查本地产物并预览上传，不联网
 ```
 
-Studio 发布沿用 `docs/releases/X.Y.Z.md`、根 package.json 和 `vX.Y.Z` 标签；显式推送该标签触发现有 npm 工作流，版号校验不读取 desktop。正式桌面包需要等指定 Studio 版本发布完成，再本地构建。桌面发布使用 `desktop-vX.Y.Z` 标签，必须提供非空 `docs/releases/desktop-X.Y.Z.md` 作为说明；缺失时构建、发布和对应 dry-run 都会停止。本地打包不会发布 npm，版本命令不自动提交或打标签。
+Studio 发布沿用 `docs/releases/X.Y.Z.md`、根 package.json 和 `vX.Y.Z` 标签；显式推送该标签触发现有 npm 工作流，版号校验不读取 desktop。正式打包前对照 npm 的 `latest`（`npm view @renko_1055/slidev-addon-studio dist-tags.latest`）与根 `package.json`。默认选取各自最新正式版本；如本次也发布 addon，先发布并核对 npm 归档，再从同一提交制作两个桌面 ZIP。只有明确需要兼容旧版时才选旧 addon，并在 Release 注明。桌面发布使用 `desktop-vX.Y.Z` 标签，必须提供非空 `docs/releases/desktop-X.Y.Z.md` 作为说明；缺失时构建、发布和对应 dry-run 都会停止。本地打包不会发布 npm，版本命令不自动提交或打标签。
 
 GitHub Release 另行手动执行，需先安装并登录 GitHub CLI，且远端已存在对应标签：
 
