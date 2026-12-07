@@ -1,12 +1,18 @@
 # Studio 当前状态
 
-当前桌面稳定版和 npm 正式包状态如下。产品定位与约束见 [overall](overall.md)。
+当前 Electron 稳定版和 npm 正式包状态如下。Tauri 为独立的本地测试版，尚未公开发布。产品定位与约束见 [overall](overall.md)。
 
 ## Studio addon 0.5.5 与桌面 0.5.5（Latest）
 
 - [Studio addon 0.5.5](https://www.npmjs.com/package/@renko_1055/slidev-addon-studio/v/0.5.5) 已通过 npm CLI 手工发布，公开 registry 的 `latest` 为 0.5.5，归档 SHA-1 为 `04b0680b7e02fc9d67ba853e406ccb11d8a27847`。[编辑器改动](releases/0.5.5.md)
 - [桌面 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) 已提升为 GitHub Latest（稳定版）。Windows x64 轻量版和完整离线版均内置上述 npm 正式包；客户端自动查新已识别 0.5.5。
 - 本地 Vitest 558 项通过，1 项可选 HTTP QA 跳过；`tsc`、`vue-tsc` 和 `node scripts/check-deck-build.mjs` 通过。实际 Slidev 52.19.0 工程验证了写入、过期请求拒绝、删页恢复、取消隐藏、素材原位替换、冷重开及静态构建；从离线 ZIP 解出的 pnpm 和缓存按 Windows x64 目标冻结安装 719 个包、下载 0 个。[桌面说明](releases/desktop-0.5.5.md)
+
+## Tauri 2 本地开发版
+
+- 薄壳与真实 Node Helper 复用桌面业务底座；Windows 标准工程按盘符共享依赖，额外依赖或同盘共享目录不可用时使用工程独立安装。
+- 客户端与编辑器分别检查更新：客户端优先打开对应平台的安装包直链；编辑器经一次确认完成下载、保存、重新准备和重进。已有项目普通打开不自动更新。
+- 构建产物在 `desktop-tauri/out/`，仍内置 npm 已发布的 0.5.5 编辑器。源码中的后续编辑器清理不改变已发布包。详见 [Tauri 说明](../desktop-tauri/README.md)。
 
 ## 桌面及 Studio addon 0.5.4，2026-11-21
 

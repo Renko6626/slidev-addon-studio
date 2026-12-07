@@ -18,7 +18,7 @@ import { sourceEditLabel } from '../../source-label'
 import { readElement, resizeElement } from '../../md/elements'
 import { getBlock } from '../../md/lines'
 import { canStyle, readClasses, writeClasses } from '../../md/classes'
-import { canReorder, editSource, importMarkdownTable, deleteBlock, duplicateBlock, freePosition } from '../../actions'
+import { canDuplicate, editSource, importMarkdownTable, deleteBlock, duplicateBlock, freePosition } from '../../actions'
 import { busy, editing, editComponentField, selectedComponentField, activePanel, missed, selection, selectedTargets } from '../../state'
 import PropField from '../parts/PropField.vue'
 import StudioField from '../parts/StudioField.vue'
@@ -275,14 +275,14 @@ async function remove() {
         {{ t('objectTab') }}
       </h3>
       <div class="studio-button-row">
-        <button class="studio-button" :title="t('duplicate')" :disabled="!canReorder(selection)" @click="duplicate">
+        <button class="studio-button" :title="t('duplicate')" :disabled="!canDuplicate(selection)" @click="duplicate">
           <StudioIcon name="copy" :size="14" />
         </button>
         <button class="studio-button studio-button--danger" :title="t('delete')" @click="remove">
           <StudioIcon name="trash" :size="14" />
         </button>
       </div>
-      <p v-if="!canReorder(selection)" class="studio-hint">
+      <p v-if="!canDuplicate(selection)" class="studio-hint">
         {{ t('nestedArrange') }}
       </p>
     </section>

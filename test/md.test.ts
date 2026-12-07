@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { clearClicks, findWrapper, readClicks, writeClicks } from '../client/md/clicks'
 import { canStyle, readClasses, writeClasses } from '../client/md/classes'
-import { formatPos, parsePos, readDrag, removeDrag, writeDrag } from '../client/md/drag'
+import { formatPos, parsePos, readDrag, writeDrag } from '../client/md/drag'
 import { toggleBullet, toggleHeading, toggleQuote, toggleWrap, toLink } from '../client/md/format'
 import { formatValue, patchFrontmatterRaw } from '../client/md/frontmatter'
 import { readMotion, writeMotion } from '../client/md/motion'
 import { resize } from '../client/composables/useTransformGizmo'
 import type { ObjectRow } from '../client/md/literals'
 import { formatObjectArray, formatStringArray, isArrayType, isColorValue, parseObjectArray, parseStringArray } from '../client/md/literals'
-import { getBlock, insertAfter, moveBlock, removeBlock, replaceBlock, unwrap } from '../client/md/lines'
+import { getBlock, insertAfter, removeBlock, replaceBlock, unwrap } from '../client/md/lines'
 import { resolveRange } from '../client/md/locate'
 import { insertSnippet } from '../client/md/insert'
 import { findAttr, firstTag, writeAttr } from '../client/md/tags'
@@ -45,63 +45,12 @@ describe('lines', () => {
     expect(next).not.toMatch(/\n\n\n/)
   })
 
-  it('moves a block past its sibling in both directions', () => {
-    const down = moveBlock(SLIDE, [0, 1], 1)
-    expect(down.indexOf('Some text')).toBeLessThan(down.indexOf('Ikke bli'))
-    const back = moveBlock(down, [2, 3], -1)
-    expect(back.indexOf('Ikke bli')).toBeLessThan(back.indexOf('Some text'))
-  })
 
   it('takes back the padding a wrapper added', () => {
     const wrapped = ['before', '', '<v-click>', '', '# Title', '', '</v-click>', '', 'after'].join('\n')
     const { content, removedAbove } = unwrap(wrapped, 2, 6)
     expect(content).toBe(['before', '', '# Title', '', 'after'].join('\n'))
     expect(removedAbove).toBe(2)
-  })
-})
-
-describe('block boundaries', () => {
-  const WRAPPED = [
-    '# Title', // 0
-    '', // 1
-    '<v-clicks>', // 2
-    '', // 3
-    '- one', // 4
-    '- two', // 5
-    '', // 6
-    '</v-clicks>', // 7
-    '', // 8
-    '<Pill>Last</Pill>', // 9
-  ].join('\n')
-
-  it('moves a block past a wrapper that contains blank lines', () => {
-    // The wrapper is one block, so the heading has to land after `</v-clicks>`,
-    // not inside it.
-    const next = moveBlock(WRAPPED, [0, 1], 1).split('\n')
-    expect(next.slice(0, 6)).toEqual(['<v-clicks>', '', '- one', '- two', '', '</v-clicks>'])
-    expect(next[7]).toBe('# Title')
-    expect(next.filter(line => line === '# Title')).toHaveLength(1)
-    expect(next.join('\n')).toContain('<Pill>Last</Pill>')
-  })
-
-  it('moves a block back past a wrapper in one piece', () => {
-    const next = moveBlock(WRAPPED, [9, 10], -1).split('\n')
-    expect(next.slice(2, 4)).toEqual(['<Pill>Last</Pill>', ''])
-    expect(next.slice(4, 10)).toEqual(['<v-clicks>', '', '- one', '- two', '', '</v-clicks>'])
-  })
-
-  it('treats a fenced code block with blank lines as one block', () => {
-    const FENCED = [
-      '# Title',
-      '',
-      '```ts',
-      'const a = 1',
-      '',
-      'const b = 2',
-      '```',
-    ].join('\n')
-    const next = moveBlock(FENCED, [0, 1], 1).split('\n')
-    expect(next).toEqual(['```ts', 'const a = 1', '', 'const b = 2', '```', '', '# Title'])
   })
 })
 
@@ -228,13 +177,6 @@ describe('drag', () => {
     expect(twice).toContain('pos="40,50,300,_"')
   })
 
-  it('returns a block to the flow exactly as it was', () => {
-    const positioned = writeDrag(SLIDE, [0, 1], { x: 10, y: 20, w: 300, h: null, rotate: 0 })
-    expect(removeDrag(positioned, [2, 3])).toBe(SLIDE)
-
-    const onElement = writeDrag(SLIDE, [2, 3], { x: 10, y: 20, w: 300, h: null, rotate: 0 })
-    expect(removeDrag(onElement, [2, 3])).toBe(SLIDE)
-  })
 })
 
 describe('classes', () => {
@@ -672,20 +614,6 @@ describe('positioned blocks', () => {
     expect(next.split('\n')[2]).toBe('<v-drag pos="54,18,593,_">')
     expect(next).not.toContain('v-drag="[')
     expect(readDrag(next, [2, 3])?.pos).toMatchObject({ x: 54, y: 18, w: 593 })
-  })
-
-  it('refuses to move a block out of the wrapper around it', () => {
-    // The neighbour above is a lone `<v-drag …>`: swapping with it would leave
-    // the wrapper holding nothing.
-    expect(moveBlock(WRAPPED, [4, 5], -1)).toBe(WRAPPED)
-    expect(moveBlock(WRAPPED, [4, 5], 1)).toBe(WRAPPED)
-  })
-
-  it('moves the whole wrapper when that is the range', () => {
-    const next = moveBlock(WRAPPED, [2, 7], 1).split('\n')
-    expect(next[0]).toBe('# Title')
-    expect(next[2]).toBe('Body text.')
-    expect(next.slice(4, 9)).toEqual(['<v-drag pos="490,20,352,118">', '', '![shot](/a.png)', '', '</v-drag>'])
   })
 })
 

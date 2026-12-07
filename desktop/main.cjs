@@ -5,7 +5,7 @@ const { exists, inspectProject, createProject, enableStudio, readProjectStudio, 
 const fs = require('node:fs/promises')
 const { createRuntime } = require('./runtime.cjs')
 const { createStudioPackageSource } = require('./studio-packages.cjs')
-const { runStudioUpdate } = require('./studio-update.cjs')
+const { runStudioUpdate, confirmStudioUpdate } = require('./studio-update.cjs')
 const { createClientUpdates } = require('./client-updates.cjs')
 const { createProjectManagement } = require('./project-management.cjs')
 const { createWebPlaybackExporter, runWebPlaybackExport } = require('./web-playback.cjs')
@@ -221,8 +221,7 @@ async function perform(action) {
   }
   finally {
     working = false
-    lastStatus.working = false
-    if (window && !window.isDestroyed()) window.webContents.send('studio:status', lastStatus)
+    reportStatus(lastStatus)
   }
 }
 
@@ -237,31 +236,21 @@ async function studioUpdate() {
       open: updated => openPrepared(updated, { changed: true }),
       confirm: async info => {
         if (quitting || window.isDestroyed()) return false
-        const detail = [
-          ...(info.projectName ? [`工程：${info.projectName}`, `当前工程 Studio：${info.currentVersion}`] : []),
-          `本机可用：${info.localVersion}`, `最新发布：${info.latestVersion}`,
-          info.canUpdate ? (project ? `将当前工程更新到 ${info.targetVersion}，保存后重启编辑器。其他工程不变。` : `下载 Studio ${info.targetVersion}，供之后新建工程使用。`) : '当前没有更高版本可更新。',
-        ].join('\n')
-        const result = await dialog.showMessageBox(window, {
-          type: 'info', message: 'Studio 更新', detail,
-          buttons: info.canUpdate ? ['取消', project ? '更新并重启编辑器' : '下载更新'] : ['知道了'], defaultId: 0, cancelId: 0,
-        })
-        return info.canUpdate && result.response === 1
+        return confirmStudioUpdate(dialog, window, info)
       },
     })
   }
   catch (error) {
     if (quitting || window.isDestroyed()) return { ok: false }
     const message = error instanceof Error ? error.message : String(error)
-    await dialog.showMessageBox(window, { type: 'error', message: 'Studio 更新未完成', detail: `${message}\n运行日志：${runtime.logPath || '尚未启动工程'}`, buttons: ['知道了'] })
+    await dialog.showMessageBox(window, { type: 'error', message: '编辑器更新未完成', detail: `${message}\n请稍后重试。\n运行日志：${runtime.logPath || '尚未启动工程'}`, buttons: ['知道了'] })
     if (!current) await showWelcome(message)
     else reportStatus({ message })
     return { ok: false, error: message }
   }
   finally {
     working = false
-    lastStatus.working = false
-    if (window && !window.isDestroyed()) window.webContents.send('studio:status', lastStatus)
+    reportStatus(lastStatus)
   }
 }
 
@@ -357,7 +346,7 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: '工程管理', submenu: managementMenu },
     { label: '帮助', submenu: [
-      { label: '版本与更新', click: () => { void clientUpdates('info') } },
+      { label: '版本信息', click: () => { void clientUpdates('info') } },
       { label: '检查客户端更新', click: () => { void clientUpdates('check') } },
     ] },
   ]))

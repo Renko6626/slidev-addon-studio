@@ -24,7 +24,7 @@ function working(value) {
     timer = null
   }
   for (const button of buttons) button.disabled = button.dataset.pending === 'true'
-    || value && !['logs', 'clientInfo'].includes(button.dataset.action)
+    || value && !['logs', 'clientInfo', 'clientUpdate'].includes(button.dataset.action)
 }
 window.studioDesktop.onStatus(update => {
   status.textContent = update.message
@@ -33,9 +33,15 @@ window.studioDesktop.onStatus(update => {
   working(update.working)
 })
 for (const button of buttons) button.addEventListener('click', async () => {
-  const projectAction = !['logs', 'clientInfo'].includes(button.dataset.action)
+  const clientAction = ['clientInfo', 'clientUpdate'].includes(button.dataset.action)
+  const pending = clientAction ? buttons.filter(item => ['clientInfo', 'clientUpdate'].includes(item.dataset.action)) : [button]
+  const label = button.textContent
+  const projectAction = !['logs', 'clientInfo', 'clientUpdate'].includes(button.dataset.action)
   if (projectAction) working(true)
-  else { button.dataset.pending = 'true'; button.disabled = true }
+  else {
+    for (const item of pending) { item.dataset.pending = 'true'; item.disabled = true }
+    if (button.dataset.action === 'clientUpdate') button.textContent = '正在检查… / Checking…'
+  }
   try {
     const result = button.dataset.action === 'studioUpdate'
       ? await window.studioDesktop.studioUpdate()
@@ -45,6 +51,10 @@ for (const button of buttons) button.addEventListener('click', async () => {
   catch (error) { if (projectAction) status.textContent = error.message; else console.error(error) }
   finally {
     if (projectAction) working(false)
-    else { delete button.dataset.pending; button.disabled = false }
+    else {
+      button.textContent = label
+      for (const item of pending) delete item.dataset.pending
+      working(document.body.dataset.working === 'true')
+    }
   }
 })

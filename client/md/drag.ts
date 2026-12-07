@@ -1,5 +1,5 @@
 import type { DragPos, SourceRange } from '../types'
-import { getBlock, replaceBlock, toLines, unwrap } from './lines'
+import { getBlock, replaceBlock, toLines } from './lines'
 import { findAttr, opensWithTag, writeAttr } from './tags'
 
 /**
@@ -154,17 +154,4 @@ export function writeDrag(content: string, range: SourceRange, pos: DragPos): st
   }
 
   return replaceBlock(content, range, `<v-drag pos="${formatPos(pos, 'prop')}">\n\n${block}\n\n</v-drag>`)
-}
-
-/** Returns the block to normal document flow. */
-export function removeDrag(content: string, range: SourceRange): string {
-  const existing = readDrag(content, range)
-  if (!existing)
-    return content
-
-  if (existing.via === 'wrapper' && existing.open !== undefined && existing.close !== undefined)
-    return unwrap(content, existing.open, existing.close).content
-
-  const block = getBlock(content, range)
-  return replaceBlock(content, range, writeAttr(block, 'v-drag', null))
 }

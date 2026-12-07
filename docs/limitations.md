@@ -217,9 +217,8 @@
   paste behavior.
 - Create copy remains available for individual list items under the existing
   list-editing rules; this is separate from cross-slide clipboard copying.
-- Return to flow and source-order movement are temporarily hidden in the
-  ribbon, inspector and context menu. Their underlying source operations remain
-  available in code; existing positioning is unchanged.
+- Source-order changes and returning positioned objects to document flow require
+  editing Markdown. Visual layer order remains supported.
 - Multiple selection supports independently positioned Studio text boxes, pictures,
   shapes and components with definite source ranges on the current slide. Shift-click
   toggles membership; dragging from empty slide space box-selects, with Shift adding

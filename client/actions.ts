@@ -2,8 +2,8 @@ import { selectionIsCurrent } from './selection-target'
 import { action, t, targetLabel, targetName } from './i18n'
 import type { StudioContext } from './context'
 import type { SourceRange, StudioTarget } from './types'
-import { positionedUnit, readDrag, removeDrag, writeDrag } from './md/drag'
-import { duplicateListItem, getBlock, listItemUnit, moveBlock, moveListItem, removeBlock, replaceBlock, toLines } from './md/lines'
+import { positionedUnit, readDrag, writeDrag } from './md/drag'
+import { duplicateListItem, getBlock, listItemUnit, removeBlock, replaceBlock, toLines } from './md/lines'
 import { captureBlock, insertCopiedBlock } from './md/clipboard'
 import { parseMarkdownTable } from './md/table-import'
 import { tableFromMarkdownTable, tableSnippet } from './md/table'
@@ -129,23 +129,8 @@ export async function freePosition(studio: StudioContext, target: StudioTarget) 
   )
 }
 
-export async function returnToFlow(studio: StudioContext, target: StudioTarget) {
-  if (!target.range)
-    return
-  await studio.commit(removeDrag(studio.content(), target.range), action('actionReturnFlow'))
-}
-
-/**
- * Whether reordering and duplicating apply.
- *
- * A block that shares its Markdown with siblings usually cannot be moved on its
- * own. A list item is the exception: it has its own line, and its siblings are
- * the other lines of the same list, so the two operations mean something
- * precise there. They are written by the list aware functions rather than the
- * block ones, which is what stopped an item jumping over its siblings or
- * breaking the list in two around a copy.
- */
-export function canReorder(target: StudioTarget): boolean {
+/** Standalone blocks and list items can be duplicated. */
+export function canDuplicate(target: StudioTarget): boolean {
   return !target.nested || target.kind === 'list-item'
 }
 
@@ -160,7 +145,7 @@ export async function duplicateBlock(studio: StudioContext, target: StudioTarget
     if (studio.no() === no) await studio.selectInsertedMany?.(result.inserted)
     return
   }
-  if (!target.range || !canReorder(target) || editing.value || busy.value)
+  if (!target.range || !canDuplicate(target) || editing.value || busy.value)
     return
 
   if (target.kind === 'list-item') {
@@ -234,21 +219,6 @@ export async function nudgeBlock(
     { keepSelection: true },
   )
   return true
-}
-
-export async function moveBlockBy(studio: StudioContext, target: StudioTarget, direction: -1 | 1) {
-  if (!target.range)
-    return
-
-  if (target.kind === 'list-item') {
-    const next = moveListItem(studio.content(), target.range[0], direction)
-    // Null means there is no sibling that way, so there is nothing to do.
-    if (next)
-      await studio.commit(next, action('actionReorderItem'))
-    return
-  }
-  const unit = positionedUnit(studio.content(), target.range)
-  await studio.commit(moveBlock(studio.content(), unit, direction), action('actionReorderBlock'))
 }
 
 /** Align in slide coordinates; write only position deltas in each object's own context. */

@@ -7,7 +7,7 @@ import { configs } from '@slidev/client/env.ts'
 import { useNav } from '@slidev/client'
 import studioLogo from '../assets/studio.svg'
 import { action, actionText, studioLocale, t } from '../i18n'
-import { canReorder, deleteBlock, duplicateBlock, editText, freePosition } from '../actions'
+import { canDuplicate, deleteBlock, duplicateBlock, editText, freePosition } from '../actions'
 import { useStudio } from '../context'
 import { useDeckActions } from '../composables/useDeckActions'
 import { projectSaving } from '../project-save'
@@ -48,7 +48,7 @@ function redo() { return textActive.value ? studio.text.redo() : history.redo() 
 const title = computed(() => configs.title || configs.slidesTitle || 'Slidev Studio')
 const locked = computed(() => busy.value || editing.value || tableEditing.value || imagePending.value)
 const mapped = computed(() => !!selection.value?.range && studio.capability() === 'canvas')
-const reorderable = computed(() => mapped.value && !!selection.value && canReorder(selection.value))
+const duplicable = computed(() => mapped.value && !!selection.value && canDuplicate(selection.value))
 const quizQuestions = computed(() => listQuestions(studio.content()).filter((item, _index, all) => item.value.question && item.value.mode && item.value.options?.length
   && all.filter(other => other.value.question === item.value.question).length === 1))
 const tabs: { id: RibbonTab, label: MessageKey }[] = [
@@ -361,7 +361,7 @@ const groups = computed<Group[]>(() => {
       ] as Group[]) : []),
       { label: 'editingGroup', commands: [
         { label: 'editTextCommand', icon: 'edit', run: editText, disabled: selectedTargets.value.length > 1 || !target || target.el.hasAttribute('data-studio-question-control') || (target.element === 'image' || target.element === 'shape') || (!mapped.value && !target.prop) },
-        { label: 'duplicateObject', icon: 'copy', run: () => target && duplicateBlock(studio, target), disabled: !reorderable.value },
+        { label: 'duplicateObject', icon: 'copy', run: () => target && duplicateBlock(studio, target), disabled: !duplicable.value },
         { label: 'deleteObject', icon: 'trash', run: () => target && deleteBlock(studio, target), disabled: !mapped.value },
       ] },
     ]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { duplicateListItem, listItemUnit, moveListItem } from '../client/md/lines'
+import { duplicateListItem, listItemUnit } from '../client/md/lines'
 
 const DECK = [
   'Et avsnitt.',
@@ -53,39 +53,5 @@ describe('duplicating a list item', () => {
 
   it('leaves no blank line, which would end the list', () => {
     expect(duplicateListItem(DECK, 3)).not.toContain('Børs\n\n')
-  })
-})
-
-describe('moving a list item', () => {
-  it('swaps with the sibling below, not with the next block', () => {
-    expect(listOf(moveListItem(DECK, 3, 1)!)).toEqual([
-      '- 2000, et viktig veiskille',
-      '  - Delvis privatisert',
-      '  - Notert på Oslo Børs',
-      '- 1996-2017',
-    ])
-  })
-
-  it('swaps with the sibling above', () => {
-    expect(listOf(moveListItem(DECK, 4, -1)!)).toEqual([
-      '- 2000, et viktig veiskille',
-      '  - Delvis privatisert',
-      '  - Notert på Oslo Børs',
-      '- 1996-2017',
-    ])
-  })
-
-  it('carries children when a parent moves', () => {
-    expect(listOf(moveListItem(DECK, 2, 1)!)).toEqual([
-      '- 1996-2017',
-      '- 2000, et viktig veiskille',
-      '  - Notert på Oslo Børs',
-      '  - Delvis privatisert',
-    ])
-  })
-
-  it('refuses when there is no sibling that way', () => {
-    expect(moveListItem(DECK, 3, -1)).toBeNull()
-    expect(moveListItem(DECK, 5, 1)).toBeNull()
   })
 })

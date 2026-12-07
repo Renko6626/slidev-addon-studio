@@ -4,7 +4,7 @@ import type { ContextMenuItem } from '@slidev/types'
 import type { ComputedRef } from 'vue'
 import { computed } from 'vue'
 import {
-  canReorder,
+  canDuplicate,
   deleteBlock,
   duplicateBlock,
   editText,
@@ -92,7 +92,7 @@ export default (items: ComputedRef<ContextMenuItem[]>): ComputedRef<ContextMenuI
         icon: 'i-carbon:copy',
         label: t('duplicate'),
         action: () => duplicateBlock(studio, target),
-        disabled: !canReorder(target),
+        disabled: !canDuplicate(target),
       },
       {
         icon: 'i-carbon:trash-can',
