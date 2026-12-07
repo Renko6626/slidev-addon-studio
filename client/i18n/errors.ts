@@ -3,6 +3,7 @@ import type { MessageKey } from './index'
 import { t } from './index'
 
 const errorMessages = {
+  sourceConflict: 'sourceChanged',
   slideNotFound: 'errorSlideNotFound',
   deleteHeadmatter: 'errorDeleteHeadmatter',
   moveHeadmatter: 'errorMoveHeadmatter',

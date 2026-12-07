@@ -7,9 +7,10 @@ import { assetRoot, listAssets, saveAsset } from './assets'
 import { readFontCSS, saveFont, loadFontCSS } from './fonts'
 import { FONT_CSS_PATH } from '../shared/fonts'
 import { readWorkspaceContext } from './workspace'
+import { applySlideWrite } from './slide-write'
 import { applyDeckAction } from './deck'
 import { exportProject, readProject } from './project'
-import { studioErrorResponse } from '../shared/errors'
+import { StudioError, studioErrorResponse } from '../shared/errors'
 
 const VIRTUAL_CATALOG = 'virtual:slidev-studio/catalog'
 const RESOLVED_CATALOG = `\0${VIRTUAL_CATALOG}`
@@ -132,7 +133,10 @@ export function studioPlugin(options: ResolvedSlidevOptions): Plugin {
             return
           }
           let result
-          if (route === 'deck' && req.method === 'POST') {
+          if (route === 'slide' && req.method === 'POST') {
+            result = await applySlideWrite(options, await readJson(req))
+          }
+          else if (route === 'deck' && req.method === 'POST') {
             const action = await readJson(req)
             result = await applyDeckAction(options, action)
             if (action.action !== 'insert')
@@ -151,7 +155,7 @@ export function studioPlugin(options: ResolvedSlidevOptions): Plugin {
           res.end(JSON.stringify(result))
         }
         catch (error: any) {
-          res.statusCode = 400
+          res.statusCode = error instanceof StudioError && error.code === 'sourceConflict' ? 409 : 400
           res.setHeader('Content-Type', 'application/json')
           res.end(JSON.stringify(studioErrorResponse(error)))
         }

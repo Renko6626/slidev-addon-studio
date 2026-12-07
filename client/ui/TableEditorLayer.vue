@@ -2,6 +2,7 @@
 import type { TableCellPosition } from '../md/table-cell'
 import type { TableData } from '../../shared/table'
 import type { SourceRange } from '../types'
+import type { SlideSourceBaseline } from '../composables/useSlideSource'
 import type { Editor } from '@tiptap/core'
 import type { Node as TextNode } from '@tiptap/pm/model'
 import { useRafFn } from '@vueuse/core'
@@ -46,9 +47,8 @@ let richOriginalDoc: TextNode | null = null
 let richStopKeys: (() => void) | null = null
 let frame = 0
 let needsFocus = false
-let waitingSince = 0
 let lastClick: { key: string, time: number, root: HTMLElement } | null = null
-let session: { no: number, start: number, root: HTMLElement, block: string } | null = null
+let session: { no: number, start: number, root: HTMLElement, block: string, baseline: SlideSourceBaseline } | null = null
 let movePromise: Promise<void> | null = null
 let closePromise: Promise<void> | null = null
 let rangeDrag: { pointerId: number, root: HTMLElement, start: TableCellPosition, table: TableData, moved: boolean } | null = null
@@ -90,7 +90,14 @@ interface TableMeasure {
   rows: MeasuredRow[]
 }
 
-interface ColumnDrag {
+interface ResizeSource {
+  baseline: SlideSourceBaseline
+  range: SourceRange
+  content: string
+  table: TableData
+}
+
+interface ColumnDrag extends ResizeSource {
   kind: 'column'
   boundary: number
   startX: number
@@ -102,7 +109,7 @@ interface ColumnDrag {
   moved: boolean
 }
 
-interface RowDrag {
+interface RowDrag extends ResizeSource {
   kind: 'row'
   index: number | null
   startY: number
@@ -285,9 +292,18 @@ function unlistenDrag() {
   window.removeEventListener('blur', dragCancel, true)
 }
 
+function resizeSource(): ResizeSource | null {
+  const range = currentRange()
+  const table = sourceTable()
+  if (!range || !table) return null
+  return { baseline: studio.baseline(), range, content: studio.content(), table }
+}
+
 function startColumnResize(event: PointerEvent, boundary: number) {
-  if (event.button !== 0 || busy.value || drag.value || !sourceTable())
+  if (event.button !== 0 || busy.value || drag.value)
     return
+  const source = resizeSource()
+  if (!source) return
   const current = measure.value
   if (!current?.exactColumns || boundary < 0 || boundary >= current.columns.length - 1)
     return
@@ -296,6 +312,7 @@ function startColumnResize(event: PointerEvent, boundary: number) {
   const widths = current.columns.map(column => (column.right - column.left) / current.width * 100)
   const cols = [...current.table.querySelectorAll<HTMLTableColElement>('colgroup col')]
   drag.value = {
+    ...source,
     kind: 'column',
     boundary,
     startX: event.clientX,
@@ -310,14 +327,17 @@ function startColumnResize(event: PointerEvent, boundary: number) {
 }
 
 function startRowResize(event: PointerEvent, row: MeasuredRow) {
-  if (event.button !== 0 || busy.value || drag.value || !sourceTable())
+  if (event.button !== 0 || busy.value || drag.value)
     return
+  const source = resizeSource()
+  if (!source) return
   const current = measure.value
   if (!current)
     return
   event.preventDefault()
   event.stopPropagation()
   drag.value = {
+    ...source,
     kind: 'row',
     index: row.index,
     startY: event.clientY,
@@ -375,12 +395,7 @@ async function dragEnd() {
     restoreDrag(current)
     return
   }
-  const range = currentRange()
-  const table = sourceTable()
-  if (!range || !table || busy.value) {
-    restoreDrag(current)
-    return
-  }
+  const { range, table, content, baseline } = current
   let next = table
   if (current.kind === 'column') {
     const rounded = current.last.map(roundWidth)
@@ -395,7 +410,8 @@ async function dragEnd() {
     next = withRowHeight(table, current.index, Math.round(current.height))
   }
   try {
-    await studio.commit(writeTable(studio.content(), range, next), action('actionTableEdit'))
+    if (!matchesBaseline(baseline)) throw new Error(t('sourceChanged'))
+    await studio.commit(writeTable(content, range, next), action('actionTableEdit'), { baseline })
   }
   catch (error) {
     restoreDrag(current)
@@ -425,7 +441,7 @@ async function resetRowHeight(row: MeasuredRow) {
   const table = sourceTable()
   if (!range || !table)
     return
-  await studio.commit(writeTable(studio.content(), range, withRowHeight(table, row.index, null)), action('actionTableEdit'))
+  await studio.commit(writeTable(studio.content(), range, withRowHeight(table, row.index, null)), action('actionTableEdit'), { baseline: studio.baseline() })
 }
 
 async function resetColumnWidths(boundary: number) {
@@ -436,13 +452,20 @@ async function resetColumnWidths(boundary: number) {
   const columns = clearColumnWidths(table.columns, boundary)
   if (columns === table.columns)
     return
-  await studio.commit(writeTable(studio.content(), range, { ...table, columns }), action('actionTableEdit'))
+  await studio.commit(writeTable(studio.content(), range, { ...table, columns }), action('actionTableEdit'), { baseline: studio.baseline() })
 }
 
 
+function matchesBaseline(expected: SlideSourceBaseline) {
+  if (!studio.sourceReady()) return false
+  const current = studio.baseline()
+  return current.no === expected.no && current.base.filepath === expected.base.filepath
+    && current.base.index === expected.base.index && current.base.raw === expected.base.raw
+}
+
 /** Keep the draft tied to the original source across saves and render updates. */
 function sessionRange(): SourceRange | null {
-  if (!session || session.no !== studio.no())
+  if (!session || !matchesBaseline(session.baseline))
     return null
   const lines = toLines(studio.content())
   const end = endOfBlock(lines, session.start)
@@ -467,12 +490,16 @@ function sourceTable(): TableData | null {
 
 async function commitCellTable(range: SourceRange, table: TableData) {
   const current = session
+  if (!current || !sessionRange()) throw new Error(t('sourceChanged'))
   const next = writeTable(studio.content(), range, table)
-  await studio.commit(next, action('actionTableEdit'))
-  if (current) {
-    const lines = toLines(next)
-    current.block = lines.slice(current.start, endOfBlock(lines, current.start)).join('\n')
-  }
+  await studio.commit(next, action('actionTableEdit'), {
+    baseline: current.baseline,
+    onSaved: (confirmed) => {
+      current.baseline = confirmed
+      const lines = toLines(matchesBaseline(confirmed) ? studio.content() : next)
+      current.block = lines.slice(current.start, endOfBlock(lines, current.start)).join('\n')
+    },
+  })
 }
 
 function cellDefaults(): TextDefaults {
@@ -610,18 +637,18 @@ function opaqueBackground(element: HTMLElement) {
 }
 
 function updateRect() {
-  if (!tableEditing.value || !active.value)
+  if (!tableEditing.value || !active.value || !session)
     return
-  const target = cell.value?.isConnected ? cell.value : findCell(active.value)
-  const box = target?.getBoundingClientRect()
-  if (!target || !box?.width || !box.height) {
-    if (!waitingSince)
-      waitingSince = performance.now()
-    if (performance.now() - waitingSince > 1500)
-      void close(false).catch(reportError)
+  if (!matchesBaseline(session.baseline)) {
+    if (rect.value) focusPendingEditor()
     return
   }
-  waitingSince = 0
+  const target = cell.value?.isConnected ? cell.value : findCell(active.value)
+  const box = target?.getBoundingClientRect()
+  // Keep the last editor rectangle during HMR or a page/source conflict.
+  // The author can still select/copy the draft or discard it with Escape.
+  if (!target || !box?.width || !box.height)
+    return
   cell.value = target
   const style = getComputedStyle(target)
   const scale = target.offsetWidth ? box.width / target.offsetWidth : (studio.canvas.scale.value || 1)
@@ -639,6 +666,10 @@ function updateRect() {
     padding: scaledPadding(style, scale) ?? `${4 * scale}px ${7 * scale}px`,
     lineHeight: style.lineHeight === 'normal' ? 'normal' : `${Number.parseFloat(style.lineHeight) * scale}px`,
   }
+  focusPendingEditor()
+}
+
+function focusPendingEditor() {
   if (needsFocus) {
     needsFocus = false
     const position = active.value
@@ -693,7 +724,7 @@ async function start(position: TableCellPosition, element?: HTMLElement) {
   const target = clampTableCell(table, position) ?? defaultTableCell(table)
   if (!target)
     return
-  session = { no, start: range[0], root, block: getBlock(studio.content(), range) }
+  session = { no, start: range[0], root, block: getBlock(studio.content(), range), baseline: studio.baseline() }
   active.value = target
   tableCell.value = target
   tableRange.value = null
@@ -701,10 +732,10 @@ async function start(position: TableCellPosition, element?: HTMLElement) {
   draft.value = tableCellValue(table, target)
   cell.value = element ?? findCell(target)
   needsFocus = true
-  waitingSince = 0
   tableEditing.value = true
   if (richEditing.value)
     ribbonTab.value = 'home'
+  updateRect()
   openFrame()
 }
 
@@ -722,10 +753,8 @@ async function move(direction: -1 | 1) {
     return
   const range = currentRange()
   const table = sourceTable()
-  if (!table || !range) {
-    finish()
-    return
-  }
+  if (!table || !range)
+    throw new Error(t('sourceChanged'))
   const current = active.value
   const task = (async () => {
     tableRange.value = null
@@ -741,7 +770,9 @@ async function move(direction: -1 | 1) {
     }
     if (nextTable !== table)
       await commitCellTable(range, nextTable)
-    if (!target || !sessionRange()) {
+    if (!sessionRange())
+      throw new Error(t('sourceChanged'))
+    if (!target) {
       finish()
       return
     }
@@ -751,9 +782,7 @@ async function move(direction: -1 | 1) {
     richEditing.value = !!nextTable.rich
     draft.value = tableCellValue(nextTable, target)
     cell.value = null
-    rect.value = null
     needsFocus = true
-    waitingSince = 0
     await nextTick()
   })()
   movePromise = task
@@ -787,11 +816,11 @@ function close(save: boolean): Promise<void> {
     if (save && active.value) {
       const range = currentRange()
       const table = sourceTable()
-      if (range && table) {
-        const next = tableWithDraft(table)
-        if (next !== table)
-          await commitCellTable(range, next)
-      }
+      if (!range || !table)
+        throw new Error(t('sourceChanged'))
+      const next = tableWithDraft(table)
+      if (next !== table)
+        await commitCellTable(range, next)
     }
     finish()
   })()

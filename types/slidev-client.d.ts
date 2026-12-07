@@ -20,7 +20,7 @@ declare module '@slidev/client' {
       hasRoute: (name: string) => boolean
       push: (location: { name: string, query?: Record<string, string> }) => Promise<unknown>
     }
-    slides: ShallowRef<(SlideRoute & { meta: { slide: SlideInfo } })[]>
+    slides: ShallowRef<(SlideRoute & { meta: { slide: SlideInfo & { filepath: string, sourceIndex: number, start: number } } })[]>
     total: ComputedRef<number>
     currentSlideNo: ComputedRef<number>
     hasPrimarySlide: Ref<boolean>

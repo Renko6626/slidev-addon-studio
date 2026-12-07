@@ -10,13 +10,13 @@ import { action } from '../i18n'
 import { activePanel, clearSelection, inspectorVisible } from '../state'
 
 /** A page operation must not reselect objects using ranges shifted by its write. */
-export async function changePageBackground(studio: Pick<StudioContext, 'content' | 'commit'>, background: PageBackground | null) {
+export async function changePageBackground(studio: Pick<StudioContext, 'content' | 'commit'>, background: PageBackground | null, baseline?: ReturnType<StudioContext['baseline']>) {
   const next = setPageBackground(studio.content(), background)
   if (next === studio.content()) return
   clearSelection()
   activePanel.value = 'layout'
   inspectorVisible.value = true
-  await studio.commit(next, action('actionBackground'))
+  await studio.commit(next, action('actionBackground'), { baseline })
 }
 
 /** Use the already annotated roots, including objects hidden by click steps. */

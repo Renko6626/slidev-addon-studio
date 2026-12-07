@@ -25,6 +25,7 @@ function setup() {
   let source = '# Keep this title'
   let selected: [number, number] | undefined
   const studio = {
+    baseline: () => ({ no: 1, base: { filepath: 'slides.md', index: 0, raw: source } }),
     no: () => 1, content: () => source, sourceReady: () => true,
     canvas: { slideWidth: ref(1000), slideHeight: ref(600) },
     commit: async (next: string) => { source = next },

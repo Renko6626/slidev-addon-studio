@@ -1,3 +1,4 @@
+import { selectionIsCurrent } from './selection-target'
 import { action, t, targetLabel, targetName } from './i18n'
 import type { StudioContext } from './context'
 import type { SourceRange, StudioTarget } from './types'
@@ -81,6 +82,13 @@ export function confirmQuestionRemoval(content: string, ranges: SourceRange[]): 
   return !removesControl || window.confirm(t('quizDeleteControl'))
 }
 
+/** Menu actions may outlive the element they were opened for. */
+function hasCurrentTarget(studio: StudioContext, target: StudioTarget) {
+  if (target === selection.value && selectionIsCurrent(target, studio.no(), studio.content())) return true
+  reportError(t('selectionChanged'))
+  return false
+}
+
 /**
  * Lifts the block out of the document flow, where it is standing.
  *
@@ -88,6 +96,7 @@ export function confirmQuestionRemoval(content: string, ranges: SourceRange[]): 
  * not jump the moment it becomes free.
  */
 export async function freePosition(studio: StudioContext, target: StudioTarget) {
+  if (!hasCurrentTarget(studio, target)) return
   if (!target.range)
     return
 
@@ -141,6 +150,7 @@ export function canReorder(target: StudioTarget): boolean {
 }
 
 export async function duplicateBlock(studio: StudioContext, target: StudioTarget) {
+  if (!hasCurrentTarget(studio, target)) return
   if (selectedTargets.value.length > 1) {
     if (editing.value || busy.value) return
     const no = studio.no()
@@ -175,14 +185,16 @@ export async function duplicateBlock(studio: StudioContext, target: StudioTarget
 }
 
 export async function deleteBlock(studio: StudioContext, target: StudioTarget) {
+  if (!hasCurrentTarget(studio, target)) return
   if (!target.range)
     return
   const targets = selectedTargets.value
   if (!confirmQuestionRemoval(studio.content(), targets.length > 1 ? targets.map(item => item.range!) : [target.range])) return
   const unit = positionedUnit(studio.content(), target.range)
   const next = targets.length > 1 ? removePositions(studio.content(), targets.map(item => item.range!)) : removeBlock(studio.content(), unit)
-  selection.value = null
-  await studio.commit(next, action('actionDelete', { name: targetName(target) }))
+  await studio.commit(next, action('actionDelete', { name: targetName(target) }), {
+    onSaved: () => { if (selection.value === target) selection.value = null },
+  })
 }
 
 /**

@@ -1,4 +1,8 @@
 export default {
+  "sourceChanged": "The page or its source changed. Nothing was overwritten. Copy any draft and reopen the latest source.",
+  "sourceChangedDuringSave": "The server saved this edit, but the page changed again before confirmation. Check the latest source before retrying.",
+  "sourceBusy": "Another edit is being saved. Retry when it finishes.",
+  "selectionChanged": "The original object can no longer be identified. Select it again before editing.",
   "returnToActivity": "Return to activity",
   "onlinePersonalDraft": "My personal draft",
   "onlineActivity": "Activity",

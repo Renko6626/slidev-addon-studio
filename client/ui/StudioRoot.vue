@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { ActionLabel } from '../i18n'
 import type { StudioContext } from '../context'
 import { useNav } from '@slidev/client'
 import { useElementBounding, useWindowSize } from '@vueuse/core'
@@ -15,7 +14,7 @@ import { useSlideSource } from '../composables/useSlideSource'
 import { useTransformGizmo } from '../composables/useTransformGizmo'
 import { useTextEditor } from '../composables/useTextEditor'
 import { studioContext, studioKey } from '../context'
-import { activePanel, busy, dockWidth, editing, inspectorVisible, lastError, notesVisible, ribbonTab, selection, selectedTargets, slidesVisible, studioOpen, tableEditing } from '../state'
+import { activePanel, busy, dockWidth, editing, inspectorVisible, lastError, notesVisible, invalidateSelection, staleSelection, selectedComponentField, ribbonTab, selection, selectedTargets, slidesVisible, studioOpen, tableEditing } from '../state'
 import { imagePending } from '../composables/useImageInsertion'
 import { projectSaveStatus, projectWriteError, saveProject } from '../project-save'
 import { projectHost } from '../project-host'
@@ -63,25 +62,29 @@ async function save() {
   })
 }
 const canvas = useSlideCanvas(() => Number(source.frontmatter.value.zoom ?? 1))
-async function commit(content: string, label: ActionLabel, options?: { skipHmr?: boolean, keepSelection?: boolean }) {
-  const current = selection.value
-  const targets = selectedTargets.value
-  await source.setContent(content, label, options)
-
-  // Nothing re-rendered, so the element the user is holding is still the one on
-  // screen. Re-finding it would only make the panel flicker.
-  if (options?.keepSelection || !current || selection.value !== current)
-    return
-
-  if (targets.length > 1) await selectionApi.reselectTargets(targets)
-  else await selectionApi.reselect(current.range, current.kind, current.tag)
+function baseline() {
+  const base = source.baseline()
+  if (!base) throw new Error(t('sourceChanged'))
+  return base
+}
+const commit: StudioContext['commit'] = async (content, label, options) => {
+  const token = selectionApi.beginWrite(content)
+  try {
+    const saved = await source.setContent(content, label, options)
+    if (saved) options?.onSaved?.(saved)
+  }
+  catch (error) {
+    selectionApi.cancelWrite(token)
+    throw error
+  }
+  await selectionApi.finishWrite(token, options?.keepSelection)
 }
 
 const selectionApi = useSelection(
   () => no.value,
   () => source.content.value,
   // Deleting drops the selection outright, so there is nothing to restore.
-  (next, label) => source.setContent(next, label),
+  async (next, label) => { await source.setContent(next, label) },
   event => gizmo.startMove(event),
 )
 
@@ -90,6 +93,7 @@ const gizmo = useTransformGizmo({
   getTarget: () => selection.value,
   getTargets: () => selectedTargets.value,
   getContent: () => source.content.value,
+  baseline,
   getNo: () => no.value,
   commit,
   selectThrough: (x, y) => selectionApi.selectThrough(x, y),
@@ -97,6 +101,7 @@ const gizmo = useTransformGizmo({
 })
 
 const context: StudioContext = {
+  baseline,
   no: () => no.value,
   content: () => source.content.value,
   sourceReady: () => source.info.value != null,
@@ -104,11 +109,11 @@ const context: StudioContext = {
   note: () => source.note.value,
   canvas,
   gizmo,
-  shapes: useShapeTools({ canvas, no: () => no.value, content: () => source.content.value, sourceReady: () => source.info.value != null, commit, selectInserted: (tag, range) => selectionApi.selectInserted(tag, range) }),
+  shapes: useShapeTools({ canvas, baseline, no: () => no.value, content: () => source.content.value, sourceReady: () => source.info.value != null, commit, selectInserted: (tag, range) => selectionApi.selectInserted(tag, range) }),
   text: useTextEditor({ content: () => source.content.value, commit, selectInserted: (tag, range) => selectionApi.selectInserted(tag, range) }),
   commit,
-  setFrontmatter: (values, label) => source.setFrontmatter(values, label),
-  setNote: note => source.setNote(note),
+  setFrontmatter: source.setFrontmatter,
+  setNote: source.setNote,
   save,
   range: () => selection.value?.range ?? null,
   selectInserted: (tag, range) => selectionApi.selectInserted(tag, range),
@@ -201,8 +206,11 @@ onDomEvent<KeyboardEvent>(document, 'keydown', (event) => {
   nudgeBlock(context, target, delta[0], delta[1])
 }, { capture: true })
 
-// Selection belongs to one slide; navigating away drops it.
-watch(no, () => (selection.value = null))
+// A structural reload can put another source at the same displayed page.
+watch([no, () => source.info.value?.source?.filepath, () => source.info.value?.source?.index], ([page], [previous]) => {
+  if (selection.value && page === previous) invalidateSelection()
+  else { staleSelection.value = false; selection.value = null }
+}, { flush: 'sync' })
 watch(selection, target => {
   if (target?.el.hasAttribute('data-studio-question-control')) {
     activePanel.value = 'inspect'
@@ -320,7 +328,7 @@ onScopeDispose(resetView)
           <aside v-if="slidesVisible" v-show="ribbonTab !== 'file'" class="studio-navigation"><PanelSlides /></aside>
           <main v-show="ribbonTab !== 'file'" class="studio-center">
             <div ref="stage" class="studio-stage" />
-            <StudioNotes v-if="notesVisible" :key="no" ref="notesEditor" />
+            <StudioNotes v-show="notesVisible" ref="notesEditor" />
           </main>
           <StudioDock v-if="inspectorVisible" v-show="ribbonTab !== 'file'" />
           <footer class="studio-statusbar">

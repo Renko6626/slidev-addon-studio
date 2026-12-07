@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import type { ComponentFieldTarget } from './component-fields'
 import type { TableCellPosition } from './md/table-cell'
 import type { StudioTarget } from './types'
@@ -68,6 +69,14 @@ export const marquee = shallowRef<{ left: number, top: number, width: number, he
  * particular thing not being editable.
  */
 export const missed = shallowRef(false)
+export const staleSelection = ref(false)
+watch(selection, target => { if (target) staleSelection.value = false }, { flush: 'sync' })
+
+export function invalidateSelection(reason: unknown = t('selectionChanged')) {
+  clearSelection()
+  staleSelection.value = true
+  reportError(reason)
+}
 
 /** The selection's text is being edited in place. */
 export const editing = ref(false)
@@ -102,6 +111,7 @@ export function reportError(error: unknown) {
 }
 
 export function clearSelection() {
+  staleSelection.value = false
   selection.value = null
   hovered.value = null
 }

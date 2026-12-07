@@ -80,7 +80,7 @@ describe('page backgrounds', () => {
     const targets = [target, { ...target, range: [2, 3] as [number, number] }]
     setSelectedTargets(targets)
     let writes = 0
-    host.studio = { no: () => 1, content: () => '', frontmatter: () => ({ layout: 'none' }), commit: async () => { writes++ } } as unknown as StudioContext
+    host.studio = { no: () => 1, baseline: () => ({ no: 1, base: { filepath: 'slides.md', index: 0, raw: '' } }), content: () => '', frontmatter: () => ({ layout: 'none' }), commit: async () => { writes++ } } as unknown as StudioContext
     useImageInsertion().backgroundFromFile()
     const picker = document.querySelector('input[type="file"]')!
     picker.dispatchEvent(new Event('cancel'))
@@ -96,7 +96,7 @@ it('replaces an image field on its component without creating a separate image o
   let writes = 0
   const target = { el: document.createElement('div'), no: 1, range: [0, 1], kind: 'component', tag: 'Card', positioned: true, nested: false, label: 'Card' } as StudioTarget
   selection.value = target
-  host.studio = { no: () => 1, content: () => content, commit: async (next: string) => { content = next; writes++ }, selectInserted: async () => true } as unknown as StudioContext
+  host.studio = { no: () => 1, baseline: () => ({ no: 1, base: { filepath: 'slides.md', index: 0, raw: content } }), content: () => content, commit: async (next: string) => { content = next; writes++ }, selectInserted: async () => true } as unknown as StudioContext
   const NativeImage = globalThis.Image
   vi.stubGlobal('Image', class {
     naturalWidth = 400; naturalHeight = 200
@@ -119,7 +119,7 @@ it('cancels a component image file picker without altering its field', () => {
   const content = '<Card image-src="/old.svg" />'
   const target = { el: document.createElement('div'), no: 1, range: [0, 1], kind: 'component', tag: 'Card', positioned: false, nested: false, label: 'Card' } as StudioTarget
   let writes = 0
-  host.studio = { no: () => 1, content: () => content, commit: async () => { writes++ } } as unknown as StudioContext
+  host.studio = { no: () => 1, baseline: () => ({ no: 1, base: { filepath: 'slides.md', index: 0, raw: content } }), content: () => content, commit: async () => { writes++ } } as unknown as StudioContext
   useImageInsertion().forField(target, { name: 'imageSrc', control: 'image' }, true)
   const picker = document.querySelector('input[type="file"]')!
   expect(picker).not.toBeNull()

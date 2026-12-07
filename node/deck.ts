@@ -1,7 +1,8 @@
 import type { ResolvedSlidevOptions } from '@slidev/types'
-import { readFile, writeFile } from 'node:fs/promises'
+import type { DeckBaseline } from '../shared/write-baseline'
+import { checkBaseline, checkedFiles, sourceConflict, writeChecked } from './write-guard'
 import type { RawDeck } from './slide-source'
-import { joinDeck, prettifyRaw, splitDeck } from './slide-source'
+import { joinDeck, prettifyRaw } from './slide-source'
 import { StudioError } from '../shared/errors'
 
 /**
@@ -12,10 +13,10 @@ import { StudioError } from '../shared/errors'
  */
 
 export type DeckAction =
-  | { action: 'insert', after: number, content?: string, frontmatter?: string, note?: string }
-  | { action: 'duplicate', no: number }
-  | { action: 'remove', no: number }
-  | { action: 'move', no: number, to: number }
+  | { action: 'insert', after: number, content?: string, frontmatter?: string, note?: string, base: DeckBaseline }
+  | { action: 'duplicate', no: number, base: DeckBaseline }
+  | { action: 'remove', no: number, base: DeckBaseline }
+  | { action: 'move', no: number, to: number, base: DeckBaseline, targetBase: DeckBaseline }
 
 export interface DeckSlideRef {
   no: number
@@ -51,12 +52,30 @@ const DEFAULT_SLIDE = '# New slide\n'
 
 export async function applyDeckAction(options: ResolvedSlidevOptions, payload: DeckAction): Promise<DeckResult> {
   const total = options.data.slides.length
+  const mutate = (ref: DeckSlideRef, mutateSlides: (slides: string[], deck: RawDeck) => string[], target?: DeckSlideRef) => {
+    const files = checkedFiles(options)
+    if ([...files.values()].some(file => file.markdown.raw !== file.raw)) sourceConflict()
+    const check = (ref: DeckSlideRef, baseline: DeckBaseline) => {
+      const slide = options.data.slides[ref.no - 1]
+      const source = slide.source
+      if (!baseline || baseline.revision !== slide.revision || baseline.start !== source.start)
+        sourceConflict()
+      return checkBaseline(slide, { filepath: baseline.filepath, index: baseline.index, raw: source.raw }, files)
+    }
+    const { raw, deck, markdown } = check(ref, payload.base)
+    if (raw !== markdown.raw) sourceConflict()
+    if (target && payload.action === 'move')
+      check(target, payload.targetBase)
+    const next = mutateSlides(deck.slides.map(s => s.raw), deck)
+    const output = joinDeck(next, raw.includes('\r\n') ? '\r\n' : '\n')
+    writeChecked(options, ref.filepath, raw, output, files, false)
+  }
 
   switch (payload.action) {
     case 'insert': {
       const anchor = locate(options, clamp(payload.after, 1, total))
       const raw = prettifyRaw(payload.frontmatter, payload.content ?? DEFAULT_SLIDE, payload.note)
-      await mutateFile(anchor.filepath, (slides) => {
+      mutate(anchor, (slides) => {
         slides.splice(anchor.index + 1, 0, raw)
         return slides
       })
@@ -70,7 +89,7 @@ export async function applyDeckAction(options: ResolvedSlidevOptions, payload: D
       // slide-level frontmatter, which the author then had to clean out by
       // hand, so the copy keeps the body and drops that block.
       const isHeadmatter = ref.filepath === options.data.entry.filepath && ref.index === 0
-      await mutateFile(ref.filepath, (slides, deck) => {
+      mutate(ref, (slides, deck) => {
         const source = slides[ref.index]
         const copy = isHeadmatter ? withoutFrontmatter(deck.slides[ref.index], source) : source
         slides.splice(ref.index + 1, 0, copy)
@@ -84,7 +103,7 @@ export async function applyDeckAction(options: ResolvedSlidevOptions, payload: D
       assertNotHeadmatter(options, ref, 'delete')
       if (total <= 1)
         throw new StudioError('emptyDeck', 'A deck must keep at least one slide')
-      await mutateFile(ref.filepath, (slides) => {
+      mutate(ref, (slides) => {
         slides.splice(ref.index, 1)
         return slides
       })
@@ -99,11 +118,11 @@ export async function applyDeckAction(options: ResolvedSlidevOptions, payload: D
         throw new StudioError('crossFileMove', 'Cannot move a slide across Markdown files')
       if (target.index === 0 && ref.filepath === options.data.entry.filepath)
         throw new StudioError('moveBeforeHeadmatter', 'Cannot move a slide in front of the deck headmatter')
-      await mutateFile(ref.filepath, (slides) => {
+      mutate(ref, (slides) => {
         const [moved] = slides.splice(ref.index, 1)
         slides.splice(target.index, 0, moved)
         return slides
-      })
+      }, target)
       return { ok: true, no: target.no, total }
     }
   }
@@ -114,15 +133,6 @@ function withoutFrontmatter(slide: { start: number, contentStart: number } | und
   if (!slide || slide.contentStart <= slide.start)
     return raw
   return raw.split('\n').slice(slide.contentStart - slide.start).join('\n').replace(/^\n+/, '')
-}
-
-async function mutateFile(filepath: string, mutate: (slides: string[], deck: RawDeck) => string[]) {
-  const raw = await readFile(filepath, 'utf-8')
-  const deck = splitDeck(raw)
-  const next = mutate(deck.slides.map(s => s.raw), deck)
-  const output = joinDeck(next)
-  if (output !== raw)
-    await writeFile(filepath, output, 'utf-8')
 }
 
 function clamp(value: number, min: number, max: number) {

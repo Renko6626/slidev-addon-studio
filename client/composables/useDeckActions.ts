@@ -33,6 +33,11 @@ export function useDeckActions() {
     finally { busy.value = false }
   }
 
+  function baseline(no: number) {
+    const slide = nav.slides.value[no - 1].meta.slide
+    return { filepath: slide.filepath, index: slide.sourceIndex, revision: slide.revision, start: slide.start }
+  }
+
   async function run(action: () => ReturnType<typeof deckApi.insert>, inserted = false) {
     if (busy.value || editing.value)
       return
@@ -52,9 +57,10 @@ export function useDeckActions() {
   }
 
   return {
-    add: (after: number, content?: string, frontmatter?: string) => run(() => deckApi.insert(after, content, frontmatter), true),
-    duplicate: (no: number) => run(() => deckApi.duplicate(no)),
-    remove: (no: number) => run(() => deckApi.remove(no)),
-    move: (no: number, to: number) => run(() => deckApi.move(no, to)),
+    baseline,
+    add: (after: number, content?: string, frontmatter?: string) => run(() => deckApi.insert(after, baseline(after), content, frontmatter), true),
+    duplicate: (no: number) => run(() => deckApi.duplicate(no, baseline(no))),
+    remove: (no: number) => run(() => deckApi.remove(no, baseline(no))),
+    move: (no: number, to: number, from = baseline(no)) => run(() => deckApi.move(no, to, from, baseline(to))),
   }
 }

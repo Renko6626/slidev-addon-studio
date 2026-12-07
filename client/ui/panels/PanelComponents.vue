@@ -10,6 +10,7 @@ import { BASIC_BLOCKS } from '../../blocks'
 import { useCatalog } from '../../composables/useCatalog'
 import { useStudio } from '../../context'
 import { insertSnippet, positioned } from '../../md/insert'
+import { positionedUnit } from '../../md/drag'
 import { activePanel, selection } from '../../state'
 import ComponentPreview from '../parts/ComponentPreview.vue'
 
@@ -44,9 +45,11 @@ const sourceFilters = [
 ] as const
 
 async function insert(item: { name: string, snippet: string, tag?: string, labelKey?: MessageKey }) {
+  const no = studio.no(), content = studio.content()
   const range = selection.value?.range
+  const inserted = insertSnippet(content, item.snippet, range ? { mode: 'after', range: positionedUnit(content, range) } : { mode: 'append' })
   await studio.commit(
-    insertSnippet(studio.content(), item.snippet, range ? { mode: 'after', range } : { mode: 'append' }),
+    inserted.content,
     action('actionInsert', { name: item.labelKey ? { key: item.labelKey } : item.name }),
   )
   // Something just added is the thing you want to configure, so hand over to
@@ -54,7 +57,7 @@ async function insert(item: { name: string, snippet: string, tag?: string, label
   // which for a Markdown block is nothing at all: a palette entry's name is a
   // label, and matching on "Heading" or "Numbered list" found nothing, so the
   // panel came back holding a different block.
-  await studio.selectInserted(item.tag)
+  if (studio.no() === no) await studio.selectInserted(item.tag, inserted.range)
   activePanel.value = 'inspect'
   emit('inserted')
 }
@@ -73,10 +76,15 @@ onDomEvent<DragEvent>(window, 'drop', async (event) => {
   event.preventDefault()
   const point = studio.canvas.toCanvas(event.clientX, event.clientY)
   const snippet = positioned(component.snippet, { x: Math.round(point.x), y: Math.round(point.y), w: 260, h: null, rotate: 0 })
-  await studio.commit(insertSnippet(studio.content(), snippet, { mode: 'append' }), action('actionPlace', {
+  const no = studio.no()
+  const inserted = insertSnippet(studio.content(), snippet, { mode: 'append' })
+  await studio.commit(inserted.content, action('actionPlace', {
     name: component.labelKey ? { key: component.labelKey } : component.label,
   }))
-  await studio.selectInserted()
+  // A generated v-drag wrapper is not itself mapped; its contained block is.
+  const range = inserted.range
+  if (snippet.startsWith('<v-drag ')) { range[0] += 2; range[1] -= 2 }
+  if (studio.no() === no) await studio.selectInserted(undefined, range)
   emit('inserted')
 })
 </script>

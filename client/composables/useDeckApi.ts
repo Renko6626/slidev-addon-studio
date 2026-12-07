@@ -1,3 +1,4 @@
+import type { DeckBaseline } from '../../shared/write-baseline'
 import { t } from '../i18n'
 import { serverErrorText } from '../i18n/errors'
 import type { StudioAsset } from '../types'
@@ -55,11 +56,11 @@ export interface DeckResult {
 }
 
 export const deckApi = {
-  insert: (after: number, content?: string, frontmatter?: string) =>
-    post<DeckResult>('deck', { action: 'insert', after, content, frontmatter }),
-  duplicate: (no: number) => post<DeckResult>('deck', { action: 'duplicate', no }),
-  remove: (no: number) => post<DeckResult>('deck', { action: 'remove', no }),
-  move: (no: number, to: number) => post<DeckResult>('deck', { action: 'move', no, to }),
+  insert: (after: number, base: DeckBaseline, content?: string, frontmatter?: string) =>
+    post<DeckResult>('deck', { action: 'insert', after, base, content, frontmatter }),
+  duplicate: (no: number, base: DeckBaseline) => post<DeckResult>('deck', { action: 'duplicate', no, base }),
+  remove: (no: number, base: DeckBaseline) => post<DeckResult>('deck', { action: 'remove', no, base }),
+  move: (no: number, to: number, base: DeckBaseline, targetBase: DeckBaseline) => post<DeckResult>('deck', { action: 'move', no, to, base, targetBase }),
 }
 
 export const assetApi = {

@@ -11,7 +11,7 @@ afterEach(() => (studioLocale.value = 'en'))
 describe('localized server errors', () => {
   it('carries page parameters through the existing error response', async () => {
     const options = { data: { slides: [] } } as unknown as ResolvedSlidevOptions
-    const error = await applyDeckAction(options, { action: 'duplicate', no: 7 }).catch(error => error)
+    const error = await applyDeckAction(options, { action: 'duplicate', no: 7, base: { filepath: '', index: 0, start: 0, revision: '' } }).catch(error => error)
     const response = studioErrorResponse(error)
     expect(response).toEqual({
       error: 'Slide 7 does not exist (deck has 0)',

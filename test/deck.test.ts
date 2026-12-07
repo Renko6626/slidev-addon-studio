@@ -45,6 +45,11 @@ describe('splitDeck', () => {
     expect(joinDeck(deck.slides.map(s => s.raw))).toBe(DECK)
   })
 
+  it('round trips CRLF without introducing LF-only lines', () => {
+    const raw = DECK.replace(/\n/g, '\r\n')
+    expect(joinDeck(splitDeck(raw).slides.map(s => s.raw), '\r\n')).toBe(raw)
+  })
+
   it('keeps the rest of the deck byte-identical when a slide is inserted', () => {
     const deck = splitDeck(DECK)
     const raws = deck.slides.map(s => s.raw)

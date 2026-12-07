@@ -84,6 +84,7 @@ async function sourceSession(block: string, rendered: string, kind: 'html' | 'qu
   document.body.append(target)
   const el = target.firstElementChild as HTMLElement
   const studio = {
+    baseline: () => ({ no: 1, base: { filepath: 'slides.md', index: 0, raw: content } }),
     content: () => content, no: () => 1,
     commit: async (next: string) => { content = next; writes++ },
     selectInserted: async () => true,
@@ -114,6 +115,19 @@ it('opens complex HTML as authored source and applies only the selected range', 
   await s.editor.apply()
   expect(s.content()).toBe(source.replace('Old', 'New') + '\n\nNeighbor')
   expect(s.writes()).toBe(1)
+})
+
+it('keeps the draft visible and retries it after a failed write', async () => {
+  const s = await sourceSession('> Original', '<blockquote>Original</blockquote>', 'quote')
+  const input = s.container.querySelector('textarea')!
+  input.value = '> Keep my edit'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  vi.spyOn(s.studio, 'commit').mockRejectedValueOnce(new Error('Disk full'))
+  await expect(s.editor.apply()).rejects.toThrow('Disk full')
+  expect(state.editing.value).toBe(true)
+  expect(input.value).toBe('> Keep my edit')
+  await s.editor.apply()
+  expect(s.content()).toBe('> Keep my edit\n\nNeighbor')
 })
 
 it('keeps unsupported Vue bindings intact when opening and applying without edits', async () => {

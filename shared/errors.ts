@@ -1,4 +1,5 @@
 export type StudioErrorCode =
+  | 'sourceConflict'
   | 'slideNotFound'
   | 'deleteHeadmatter'
   | 'moveHeadmatter'

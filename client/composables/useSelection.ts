@@ -1,5 +1,5 @@
 import { fieldAt } from '../component-fields'
-import { action, targetName } from '../i18n'
+import { action, targetName, t } from '../i18n'
 import type { ActionLabel } from '../i18n'
 import type { StudioTarget } from '../types'
 import { onScopeDispose, watch } from 'vue'
@@ -13,8 +13,8 @@ import { belongsToSlide, mappedElements } from '../dom'
 import { onDomEvent } from './useDomEvent'
 import { useSelectionRebind } from './useSelectionRebind'
 import { confirmQuestionRemoval } from '../actions'
-import { createTargetResolver, describeTarget as describe, isMultiSelectable, isStudioChrome, isVisible, sameRange } from '../selection-target'
-import { activePanel, busy, editing, editPointer, hovered, inspectorVisible, missed, selection, selectedTargets, setSelectedTargets, selectedComponentField, marquee, studioOpen, reportError, tableCell, tableEditing, tableRange } from '../state'
+import { createTargetResolver, describeTarget as describe, isMultiSelectable, isStudioChrome, isVisible, sameRange, selectionIsCurrent } from '../selection-target'
+import { activePanel, busy, editing, editPointer, hovered, inspectorVisible, missed, selection, selectedTargets, setSelectedTargets, selectedComponentField, marquee, invalidateSelection, staleSelection, studioOpen, reportError, tableCell, tableEditing, tableRange } from '../state'
 
 export function useSelection(
   no: () => number,
@@ -26,7 +26,7 @@ export function useSelection(
   function rememberField(target: StudioTarget, node: EventTarget | null) {
     const field = fieldAt(target, node)
     selectedComponentField.value = field ? { owner: target.el, name: field.dataset.studioField! } : null
-    if (field?.tagName === 'IMG') { activePanel.value = 'inspect'; inspectorVisible.value = true }
+    if (field || !target.range && !target.prop) { activePanel.value = 'inspect'; inspectorVisible.value = true }
   }
 
   function select(node: EventTarget | null) {
@@ -142,6 +142,7 @@ export function useSelection(
       // dropping the click without a word, and let go of what was selected,
       // since leaving the outline behind reads as the click not registering.
       const onSlide = event.target instanceof Element && belongsToSlide(event.target, no())
+      if (onSlide) staleSelection.value = false
       missed.value = onSlide
       if (onSlide) {
         startMarquee(event)
@@ -160,7 +161,7 @@ export function useSelection(
       toggleTarget(target)
       return
     }
-    if (!selectedTargets.value.some(item => item.el === target.el)) selection.value = target
+    if (!selectedTargets.value.some(item => item.el === target.el && selectionIsCurrent(item, no(), content()))) selection.value = target
     rememberField(target, event.target)
     if (startDrag && !busy.value)
       startMove?.(event)
@@ -199,7 +200,8 @@ export function useSelection(
     // nested block inside a selected container edits that block, not the
     // container.
     if (event.target instanceof Element && event.target.closest('.studio-move')) {
-      const beneath = throughChrome(event.clientX, event.clientY) ?? selection.value
+      const current = selection.value
+      const beneath = throughChrome(event.clientX, event.clientY) ?? (current && selectionIsCurrent(current, no(), content()) ? current : null)
       if ((!beneath?.range && !beneath?.prop) || beneath.tag === 'StudioTable')
         return
       event.preventDefault()
@@ -285,6 +287,10 @@ export function useSelection(
 
     // Backspace would otherwise navigate the browser back and lose the deck.
     event.preventDefault()
+    if (targets.some(item => !selectionIsCurrent(item, no(), content()))) {
+      invalidateSelection()
+      return
+    }
     if (tableSelection) {
       const source = content()
       const { table, unparsed } = readTable(source, target.range)
@@ -292,19 +298,22 @@ export function useSelection(
       if (!rect)
         return
       const next = clearTableContents(table, rect)
-      if (next !== table)
-        void remove(writeTable(source, target.range, next), action('actionTableEdit'))
-          .then(() => {
-            if (selection.value === target)
-              return reselect(target.range, target.kind, target.tag)
-          })
-          .catch(reportError)
+      if (next !== table) {
+        const written = writeTable(source, target.range, next)
+        const token = beginWrite(written)
+        void remove(written, action('actionTableEdit'))
+          .then(() => finishWrite(token))
+          .catch(error => { cancelWrite(token); reportError(error) })
+      }
       return
     }
     if (!confirmQuestionRemoval(content(), targets.length > 1 ? targets.map(item => item.range!) : [target.range!])) return
     const next = targets.length > 1 ? removePositions(content(), targets.map(item => item.range!)) : removeBlock(content(), positionedUnit(content(), target.range!))
-    selection.value = null
-    remove(next, action('actionDelete', { name: targetName(target) }))
+    const token = beginWrite(next)
+    void remove(next, action('actionDelete', { name: targetName(target) })).then(() => {
+      if (selection.value === target) selection.value = null
+      return finishWrite(token)
+    }).catch(error => { cancelWrite(token); reportError(error) })
   })
 
   watch(studioOpen, (open) => {
@@ -315,7 +324,7 @@ export function useSelection(
     }
   })
 
-  const { reselect, selectInserted, selectInsertedMany, reselectTargets } = useSelectionRebind(no, content)
+  const { beginWrite, finishWrite, cancelWrite, selectInserted, selectInsertedMany } = useSelectionRebind(no, content)
   onScopeDispose(finishMarquee)
 
   /**
@@ -328,13 +337,13 @@ export function useSelection(
   function selectThrough(x: number, y: number) {
     const target = throughChrome(x, y)
     if (target) {
-      if (!selectedTargets.value.some(item => item.el === target.el)) selection.value = target
+      if (!selectedTargets.value.some(item => item.el === target.el && selectionIsCurrent(item, no(), content()))) selection.value = target
       const node = document.elementsFromPoint(x, y).find(el => !isStudioChrome(el) && target.el.contains(el))
       rememberField(target, node ?? target.el)
     }
   }
 
-  return { select, targetFrom, reselect, reselectTargets, selectInserted, selectInsertedMany, selectThrough, selectOnPointer, editOnPointer }
+  return { select, targetFrom, beginWrite, finishWrite, cancelWrite, selectInserted, selectInsertedMany, selectThrough, selectOnPointer, editOnPointer }
 }
 
 /** Focus is in a text field, so the key belongs to that field, not the canvas. */

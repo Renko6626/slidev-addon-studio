@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { action, t } from '../i18n'
+import type { SlideSourceBaseline } from '../composables/useSlideSource'
 import type { ComponentFieldTarget } from '../component-fields'
 import { componentFieldElement, resolveComponentField } from '../component-fields'
 import { readComponentString, writeComponentString } from '../md/component-fields'
@@ -23,9 +24,11 @@ const rect = ref<{ left: number, top: number, width: number } | null>(null)
 const sourceLabel = ref<ReturnType<typeof sourceEditLabel>>('editMarkdown')
 const held = ref<SourceRange | null>(null)
 const fieldNotice = ref(false)
+let editBase: SlideSourceBaseline
+let applying: Promise<void> | null = null
+const saving = ref(false)
 let source = ''
 let field: ComponentFieldTarget | null = null
-let fieldBlock = ''
 let propKey: string | null = null
 let originalText = ''
 let editable: HTMLElement | null = null
@@ -100,6 +103,7 @@ watch(editing, async open => {
   let target = selection.value
   if (!target) { editing.value = false; return }
 
+  editBase = studio.baseline()
   const component = components.find(component => component.name === target?.tag)
   if (!forceSource && component && (requestedField || component.propsMode === 'declared' || component.props.some(prop => prop.control === 'richtext' || prop.control === 'image'))) {
     const name = requestedField?.owner.el === target.el ? requestedField.prop.name
@@ -124,7 +128,6 @@ watch(editing, async open => {
       return
     }
     held.value = [...target.range]
-    fieldBlock = getBlock(studio.content(), held.value)
     source = value.value
     sourceLabel.value = 'editHtml'
     place(field.element ?? target.el)
@@ -135,7 +138,7 @@ watch(editing, async open => {
     }
     if (field.element && prop.control === 'richtext') {
       capture(field.element)
-      if (studio.text.start(target, source, selectAll, () => { void apply() }, point, field)) {
+      if (studio.text.start(target, source, selectAll, () => { void apply().catch(reportError) }, point, field)) {
         mode.value = 'rich'
         field.element.classList.add('studio-editing')
         return
@@ -169,7 +172,7 @@ watch(editing, async open => {
   const richSource = forceSource ? null : readEditableText(studio.content(), target)
   if (richSource) {
     capture(target.el)
-    if (studio.text.start(target, richSource.html, selectAll, () => { void apply() }, point)) {
+    if (studio.text.start(target, richSource.html, selectAll, () => { void apply().catch(reportError) }, point)) {
       mode.value = 'rich'
       target.el.classList.add('studio-editing')
       return
@@ -182,48 +185,46 @@ watch(editing, async open => {
   if (editing.value && mode.value === 'source') box.value?.focus()
 })
 
-async function apply() {
-  if (!editing.value) return
-  if (mode.value === 'plain') {
-    const raw = editable?.textContent ?? ''
-    const changed = raw !== originalText
-    const written = raw.replace(/\s+/g, ' ').trim()
-    const ownedField = field
-    const range = held.value
-    const key = propKey
-    const previous = source
-    release()
-    editing.value = false
-    if (!changed) return
-    if (ownedField && range && raw !== previous) {
-      if (studio.no() !== ownedField.owner.no || getBlock(studio.content(), range) !== fieldBlock) throw new Error(t('componentFieldChanged'))
-      await studio.commit(writeComponentString(studio.content(), range, ownedField.prop, raw), action('actionEditText'))
-    }
-    else if (key && written !== previous.trim()) {
-      await studio.setFrontmatter({ [key]: written }, action('actionSet', { name: key }))
-    }
-    return
-  }
+async function writeDraft() {
   if (mode.value === 'rich') {
-    const pending = studio.text.changed() ? studio.text.apply() : null
-    release()
-    editing.value = false
-    await pending
+    if (studio.text.changed()) await studio.text.apply(editBase)
     return
   }
-  const range = held.value
-  const ownedField = field
-  if (ownedField && range && (studio.no() !== ownedField.owner.no || getBlock(studio.content(), range) !== fieldBlock)) {
-    const error = new Error(t('componentFieldChanged'))
-    reportError(error)
-    throw error
+
+  const plain = mode.value === 'plain'
+  const value = plain ? editable?.textContent ?? '' : draft.value
+  if (value === (plain ? originalText : source)) return
+
+  if (propKey) {
+    await studio.setFrontmatter({ [propKey]: value.replace(/\s+/g, ' ').trim() }, action('actionSet', { name: propKey }), editBase)
   }
-  const written = draft.value
-  const previous = source
-  release()
-  editing.value = false
-  if (range && written !== previous)
-    await studio.commit(ownedField ? writeComponentString(studio.content(), range, ownedField.prop, written) : replaceBlock(studio.content(), range, written), action('actionEditText'))
+  else if (held.value) {
+    const content = studio.content()
+    const next = field
+      ? writeComponentString(content, held.value, field.prop, value)
+      : replaceBlock(content, held.value, value)
+    await studio.commit(next, action('actionEditText'), { baseline: editBase })
+  }
+}
+
+// A failed request leaves the editing surface and its draft available for retry.
+function apply(): Promise<void> {
+  if (applying) return applying
+  if (!editing.value) return Promise.resolve()
+  saving.value = true
+  if (editable) editable.contentEditable = 'false'
+  const editor = mode.value === 'rich' ? studio.text.editor.value : null
+  editor?.setEditable(false, false)
+  applying = writeDraft().then(() => {
+    release()
+    editing.value = false
+  }).finally(() => {
+    if (editable && mode.value === 'plain') editable.contentEditable = 'true'
+    if (editor && !editor.isDestroyed) editor.setEditable(true, false)
+    saving.value = false
+    applying = null
+  })
+  return applying
 }
 
 function cancel() {
@@ -255,7 +256,7 @@ function onKeydown(event: KeyboardEvent) {
   const modifier = event.metaKey || event.ctrlKey
   if (event.key === 'Escape' || event.key === 'F2' || (event.key === 'Enter' && (modifier || mode.value === 'plain'))) {
     event.preventDefault()
-    void apply()
+    void apply().catch(reportError)
   }
   else if (mode.value === 'plain' && modifier && ['b', 'i', 'u'].includes(event.key.toLowerCase())) {
     event.preventDefault()
@@ -275,8 +276,8 @@ onDomEvent<PointerEvent>(document, 'pointerdown', event => {
   if (mode.value === 'rich' && target instanceof Element && target.closest('[data-studio-text-controls]')) return
   if (mode.value === 'rich' && document.activeElement instanceof HTMLElement
     && document.activeElement.closest('[data-studio-text-controls]')) document.activeElement.blur()
-  void apply()
-  studio.selectOnPointer(event, false)
+  const page = studio.no()
+  void apply().then(() => { if (studio.no() === page) studio.selectOnPointer(event, false) }).catch(reportError)
 }, { capture: true })
 
 onDomEvent(window, 'resize', () => {
@@ -298,12 +299,12 @@ onScopeDispose(release)
         <option value="match">{{ t('pasteMatch') }}</option>
         <option value="plain">{{ t('pastePlain') }}</option>
       </select>
-      <button v-if="mode === 'rich'" data-studio-edit-source class="studio-icon-button" :title="t('editSource')" @mousedown.prevent @click="toSource"><StudioIcon name="code" :size="14" /></button>
-      <button class="studio-icon-button" :title="t('applyShortcut')" @mousedown.prevent @click="apply"><StudioIcon name="check" :size="14" /></button>
-      <button class="studio-icon-button" :title="t('cancelEdit')" @mousedown.prevent @click="cancel"><StudioIcon name="close" :size="14" /></button>
+      <button v-if="mode === 'rich'" data-studio-edit-source :disabled="saving" class="studio-icon-button" :title="t('editSource')" @mousedown.prevent @click="toSource"><StudioIcon name="code" :size="14" /></button>
+      <button class="studio-icon-button" :title="t('applyShortcut')" @mousedown.prevent @click="apply().catch(reportError)"><StudioIcon name="check" :size="14" /></button>
+      <button class="studio-icon-button" :disabled="saving" :title="t('cancelEdit')" @mousedown.prevent @click="cancel"><StudioIcon name="close" :size="14" /></button>
     </div>
     <p v-if="fieldNotice" class="studio-hint">{{ t('componentFieldSource') }}</p>
     <p v-if="mode === 'source' && held" class="studio-hint">{{ t('inspectLines', { start: held[0] + 1, end: held[1] }) }}</p>
-    <textarea v-if="mode === 'source'" ref="box" v-model="draft" :aria-label="t(sourceLabel)" spellcheck="false" rows="8" @keydown="onKeydown" />
+    <textarea v-if="mode === 'source'" ref="box" v-model="draft" :readonly="saving" :aria-label="t(sourceLabel)" spellcheck="false" rows="8" @keydown="onKeydown" />
   </div>
 </template>

@@ -52,7 +52,7 @@ afterEach(() => {
 })
 
 function setup(firstSource = a, remove?: (next: string) => void) {
-  let content = `${firstSource}\n\n${b}`
+  const source = ref(`${firstSource}\n\n${b}`)
   const first = new SlideElement(0, firstSource)
   const second = new SlideElement(2, b)
   host.elements = [first, second]
@@ -74,15 +74,16 @@ function setup(firstSource = a, remove?: (next: string) => void) {
   scope = effectScope()
   let writes = 0
   let gizmo: ReturnType<typeof useTransformGizmo>
-  const select = scope.run(() => useSelection(() => 1, () => content, remove && (async next => { remove(next); content = next }), event => gizmo.startMove(event)))!
+  const select = scope.run(() => useSelection(() => 1, () => source.value, remove && (async next => { remove(next); source.value = next }), event => gizmo.startMove(event)))!
   gizmo = scope.run(() => useTransformGizmo({
     canvas: {
       scale: ref(1), slideWidth: ref(960), slideHeight: ref(540),
       rect: ref({ left: 0, top: 0, width: 960, height: 540 }),
       boxOf: () => ({ x: 10, y: 20, w: 100, h: 80 }), originOf: () => ({ x: 0, y: 0 }),
     } as any,
-    getTarget: () => selection.value, getTargets: () => selectedTargets.value, getContent: () => content, getNo: () => 1,
-    commit: async (next) => { content = next; writes++ },
+    getTarget: () => selection.value, getTargets: () => selectedTargets.value, getContent: () => source.value, getNo: () => 1,
+    baseline: () => ({ no: 1, base: { filepath: 'slides.md', index: 0, raw: source.value } }),
+    commit: async (next, _label, options) => { const token = select.beginWrite(next); source.value = next; writes++; await select.finishWrite(token, options?.keepSelection) },
     selectThrough: select.selectThrough,
     onDoubleClick: event => select.editOnPointer(event),
   }))!
@@ -100,7 +101,7 @@ function setup(firstSource = a, remove?: (next: string) => void) {
     document.dispatchEvent(event)
     return event
   }
-  return { first, second, select, gizmo, pointer, key, content: () => content, writes: () => writes, setContent: (next: string) => { content = next } }
+  return { first, second, select, gizmo, pointer, key, content: () => source.value, writes: () => writes, setContent: (next: string) => { source.value = next } }
 }
 
 it('moves an unselected object on its first press and writes once on release', async () => {
@@ -169,7 +170,7 @@ it.each(['other object', 'blank'] as const)('does not let an older reselect over
   const s = setup()
   s.select.select(s.first)
   const original = selection.value!
-  const pending = s.select.reselect(original.range, original.kind, original.tag)
+  const pending = s.select.finishWrite(s.select.beginWrite())
   if (choice === 'blank') selection.value = null
   else s.select.select(s.second)
   const chosen = selection.value
@@ -180,10 +181,10 @@ it.each(['other object', 'blank'] as const)('does not let an older reselect over
 it('keeps the same object after a preceding edit shifts its source lines', async () => {
   const s = setup()
   s.select.select(s.second)
-  const chosen = selection.value!
+  const token = s.select.beginWrite()
   s.setContent(`intro\n\n${a}\n\n${b}`)
   host.elements = [new SlideElement(2, a), new SlideElement(4, b)]
-  await s.select.reselect(chosen.range, chosen.kind, chosen.tag)
+  await s.select.finishWrite(token)
   expect(selection.value?.el).toBe(host.elements[1])
   expect(selection.value?.range).toEqual([4, 5])
 })
@@ -195,7 +196,7 @@ it.each(['reselect', 'selectInserted'] as const)('stops %s waiting for rendering
   const original = selection.value!
   host.elements = []
   const pending = method === 'reselect'
-    ? s.select.reselect(original.range, original.kind, original.tag)
+    ? s.select.finishWrite(s.select.beginWrite())
     : s.select.selectInserted(original.tag, original.range!)
   await nextTick()
   host.elements = [s.first, s.second]
@@ -259,7 +260,7 @@ it('box-selects independent objects from slide space and clears the marquee on r
   expect(s.writes()).toBe(0)
 })
 
-it('clears selected table cells with one write and lets Escape return to object commands', () => {
+it('clears selected table cells with one write and lets Escape return to object commands', async () => {
   const write = vi.fn()
   const s = setup(`<StudioTable :columns="[{ label: 'Title' }, { label: 'Keep' }]" :rows="[['value', 'other']]" class="custom" />`, write)
   s.select.select(s.first)
@@ -277,10 +278,47 @@ it('clears selected table cells with one write and lets Escape return to object 
   expect(table.columns.map(column => column.label)).toEqual(['', 'Keep'])
   expect(table.rows).toEqual([['', 'other']])
 
+  host.elements = [new SlideElement(0, s.content().split('\n\n')[0]!), s.second]
+  await nextTick()
+  await nextTick()
   expect(s.key('Escape').defaultPrevented).toBe(true)
-  expect(selection.value).toBe(original)
+  expect(selection.value?.range).toEqual([0, end])
   expect(tableCell.value).toBeNull()
   expect(tableRange.value).toBeNull()
   expect(s.key('Backspace').defaultPrevented).toBe(true)
+  await vi.waitFor(() => expect(selection.value).toBeNull())
+})
+
+it('clears an external stale duplicate selection before Delete can write the other copy', () => {
+  const write = vi.fn()
+  const s = setup(b, write)
+  s.select.select(s.first)
+  expect(selection.value?.range).toEqual([0, 1])
+  s.setContent(b)
   expect(selection.value).toBeNull()
+  s.select.select(s.first)
+  expect(selection.value?.range).toBeNull() // old DOM, not a fresh duplicate click
+  s.select.select(s.second)
+  expect(selection.value?.range).toBeNull() // sibling is stale as well
+  s.key('Delete')
+  expect(write).not.toHaveBeenCalled()
+  expect(s.content()).toBe(b)
+})
+
+it('keeps explicit fresh duplicate clicks distinct', () => {
+  const s = setup(b)
+  s.select.select(s.second)
+  expect(selection.value?.range).toEqual([2, 3])
+})
+
+it('rebinds a known edit whose opening-tag signature changed', async () => {
+  const s = setup()
+  s.select.select(s.first)
+  const token = s.select.beginWrite()
+  const edited = a.replace('/a.png', '/new.png')
+  s.setContent(`${edited}\n\n${b}`)
+  host.elements = [new SlideElement(0, edited), s.second]
+  await s.select.finishWrite(token)
+  expect(selection.value?.el).toBe(host.elements[0])
+  expect(selection.value?.sourceSnapshot).toBe(s.content())
 })

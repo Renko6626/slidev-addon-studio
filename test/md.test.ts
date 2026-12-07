@@ -10,6 +10,7 @@ import type { ObjectRow } from '../client/md/literals'
 import { formatObjectArray, formatStringArray, isArrayType, isColorValue, parseObjectArray, parseStringArray } from '../client/md/literals'
 import { getBlock, insertAfter, moveBlock, removeBlock, replaceBlock, unwrap } from '../client/md/lines'
 import { resolveRange } from '../client/md/locate'
+import { insertSnippet } from '../client/md/insert'
 import { findAttr, firstTag, writeAttr } from '../client/md/tags'
 
 const SLIDE = [
@@ -326,6 +327,13 @@ describe('locate', () => {
   it('refuses when several blocks match equally well', () => {
     const source = '<Pill>Hi</Pill>\n\n<Pill>Hi</Pill>'
     expect(resolveRange(source, [9, 10], { kind: 'component', tag: 'Pill' })).toBeNull()
+  })
+
+  it('does not let a stale matching hint break a signature tie', () => {
+    const source = '<Pill>Hi</Pill>\n\n<Pill>Hi</Pill>'
+    expect(resolveRange(source, [0, 1], { kind: 'component', tag: 'Pill' }, false)).toBeNull()
+    expect(resolveRange(source, [2, 3], { kind: 'component', tag: 'Pill' })).toEqual([2, 3])
+    expect(resolveRange(source.replace('\n\n', '\n'), [0, 1], { kind: 'component', tag: 'Pill' }, false)).toBeNull()
   })
 
   it('keeps a fenced code block whole', () => {
@@ -709,4 +717,11 @@ describe('component string fields', () => {
     expect(readComponentString(source, [0, 1], { ...prop, defaultLiteral: "''" }).editable).toBe(false)
     expect(writeComponentString(source, [0, 1], prop, 'Changed')).toBe(source)
   })
+})
+
+it('returns the precise insertion range even between duplicate snippets or on an empty slide', () => {
+  const snippet = '<Pill>Hi</Pill>'
+  const result = insertSnippet(`${snippet}\n\n${snippet}`, snippet, { mode: 'after', range: [0, 1] })
+  expect(result).toEqual({ content: `${snippet}\n\n${snippet}\n\n${snippet}`, range: [2, 3] })
+  expect(insertSnippet('', snippet, { mode: 'append' })).toEqual({ content: `${snippet}\n`, range: [0, 1] })
 })

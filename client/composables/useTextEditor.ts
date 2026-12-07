@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 import type { Editor } from '@tiptap/core'
 import type { Node as TextNode } from '@tiptap/pm/model'
+import type { SlideSourceBaseline } from './useSlideSource'
 import type { StudioContext } from '../context'
 import type { ComponentFieldTarget } from '../component-fields'
 import { readComponentString, writeComponentString } from '../md/component-fields'
@@ -157,7 +158,7 @@ export function useTextEditor(studio: Pick<StudioContext, 'content' | 'commit'> 
     return true
   }
 
-  async function apply(html?: string, source = textSource.value, label = action('actionEditText')) {
+  async function apply(baseline?: SlideSourceBaseline, html?: string, source = textSource.value, label = action('actionEditText')) {
     if (!source) return
     if (html === undefined) {
       if (!textEditor.value || !originalDoc || originalDoc.eq(textEditor.value.state.doc)) return
@@ -170,13 +171,13 @@ export function useTextEditor(studio: Pick<StudioContext, 'content' | 'commit'> 
         throw new Error(t('componentFieldChanged'))
       const readable = readComponentString(studio.content(), range, field.prop)
       if (!readable.editable) throw new Error(t('componentFieldCode'))
-      await studio.commit(writeComponentString(studio.content(), range, field.prop, html), label)
+      await studio.commit(writeComponentString(studio.content(), range, field.prop, html), label, { baseline })
       return
     }
     const result = writeEditableText(studio.content(), source, html)
     if (result.content === studio.content()) return
     const selected = selection.value
-    await studio.commit(result.content, label, source.kind === 'native' ? { keepSelection: true } : undefined)
+    await studio.commit(result.content, label, { keepSelection: source.kind === 'native', baseline })
     if (source.kind === 'native' && selection.value === selected)
       await studio.selectInserted?.(result.tag, result.range)
   }
@@ -198,7 +199,7 @@ export function useTextEditor(studio: Pick<StudioContext, 'content' | 'commit'> 
       temporary.commands.selectAll()
       applyTextCommand(temporary, command, value, defaults.value)
       if (!before.eq(temporary.state.doc))
-        await apply(temporary.getHTML(), source, action('actionElementFormat'))
+        await apply(undefined, temporary.getHTML(), source, action('actionElementFormat'))
     }
     finally { temporary.destroy() }
   }

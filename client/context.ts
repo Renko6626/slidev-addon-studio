@@ -1,3 +1,4 @@
+import type { SlideSourceBaseline } from './composables/useSlideSource'
 import type { ActionLabel } from './i18n'
 import type { InjectionKey } from 'vue'
 import type { SourceRange } from './types'
@@ -14,6 +15,7 @@ import { inject, shallowRef } from 'vue'
  */
 export interface StudioContext {
   no: () => number
+  baseline: () => SlideSourceBaseline
   content: () => string
   sourceReady: () => boolean
   frontmatter: () => Record<string, any>
@@ -22,15 +24,10 @@ export interface StudioContext {
   gizmo: ReturnType<typeof useTransformGizmo>
   text: ReturnType<typeof useTextEditor>
   shapes: ReturnType<typeof useShapeTools>
-  /**
-   * Writes new Markdown for the current slide and restores the selection.
-   * `skipHmr` leaves the rendered slide alone for a change the caller has
-   * already painted; `keepSelection` then avoids re-finding an element that
-   * never went away.
-   */
-  commit: (content: string, label: ActionLabel, options?: { skipHmr?: boolean, keepSelection?: boolean }) => Promise<void>
-  setFrontmatter: (values: Record<string, any>, label: ActionLabel) => Promise<void>
-  setNote: (note: string) => Promise<void>
+  /** A gesture may keep its selection while Slidev refreshes the rendered page. */
+  commit: (content: string, label: ActionLabel, options?: { keepSelection?: boolean, baseline?: SlideSourceBaseline, onSaved?: (base: SlideSourceBaseline) => void }) => Promise<void>
+  setFrontmatter: (values: Record<string, any>, label: ActionLabel, baseline?: SlideSourceBaseline) => Promise<void>
+  setNote: (note: string, baseline?: SlideSourceBaseline) => Promise<void>
   /** Apply the active edit and wait for current writes before saving/exporting. */
   save: () => Promise<boolean>
   /** Range of the current selection, or `null` when nothing is selected. */

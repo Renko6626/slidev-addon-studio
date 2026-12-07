@@ -3,6 +3,7 @@ import { belongsToSlide, elementRoot, mappedElements } from './dom'
 import { normalise, resolveRange } from './md/locate'
 import { positionedUnit, readDrag } from './md/drag'
 import { readElement } from './md/elements'
+import { getBlock } from './md/lines'
 
 /** Hidden click-step objects must not be picked by the geometric fallback. */
 export function isVisible(el: Element): boolean {
@@ -102,15 +103,38 @@ function textOf(node: Node): string {
   return [...node.childNodes].map(textOf).join(' ')
 }
 
+// A DOM node already observed against an earlier source is not a fresh hit
+// just because the user clicks it again while HMR is pending. Changed
+// annotations or a replacement node are fresh evidence; an unchanged stale
+// hint is not evidence, especially for duplicate components.
+const observed = new WeakMap<HTMLElement, { content: string, stamp: string }>()
+function annotationStamp(el: HTMLElement) {
+  return JSON.stringify([el.dataset.studioSrc, el.dataset.studioKind, el.dataset.studioTag, el.dataset.studioSig, el.dataset.studioProp])
+}
+/** Record previously unseen siblings at the same source revision as a hit. */
+export function observeRenderedElements(elements: HTMLElement[], content: string) {
+  for (const el of elements) {
+    if (!observed.has(el)) observed.set(el, { content, stamp: annotationStamp(el) })
+  }
+}
+export function acceptRenderedTarget(target: StudioTarget) {
+  observed.set(target.el, { content: target.sourceSnapshot ?? '', stamp: annotationStamp(target.el) })
+}
+
 /** Re-check annotation hints against Markdown before exposing an editable range. */
-export function describeTarget(el: HTMLElement, no: number, content: string): StudioTarget {
+export function describeTarget(el: HTMLElement, no: number, content: string, knownWrite = false): StudioTarget {
   el = elementRoot(el)
+  const stamp = annotationStamp(el)
+  const old = observed.get(el)
+  const stale = !knownWrite && old && old.content !== content && old.stamp === stamp
+  if (!knownWrite && !stale) observed.set(el, { content, stamp })
   const prop = el.dataset.studioProp
   if (prop) {
     return {
       el,
       no,
       range: null,
+      sourceSnapshot: content,
       kind: 'frontmatter',
       prop,
       positioned: false,
@@ -130,12 +154,24 @@ export function describeTarget(el: HTMLElement, no: number, content: string): St
     text: tag ? undefined : normalise(textOf(el)),
     nested: el.dataset.studioNested === '1',
   }
-  const range = resolveRange(content, hint, signature)
+  let range = stale ? null : resolveRange(content, hint, signature)
+  if (stale && old) {
+    // A unique unchanged block can still be picked when an unrelated edit
+    // moved its line number. Never reuse a stale duplicate's matching hint.
+    const before = resolveRange(old.content, hint, signature, false)
+    const after = resolveRange(content, hint, signature, false)
+    if (before && after && getBlock(old.content, before) === getBlock(content, after)) {
+      range = after
+      observed.set(el, { content, stamp })
+    }
+  }
 
   return {
     el,
     no,
     range,
+    sourceSnapshot: content,
+    staleSource: !!stale && !range,
     element: range ? readElement(content, range)?.kind : undefined,
     kind,
     tag,
@@ -181,9 +217,14 @@ export function usesAutoHeight(target: StudioTarget | null | undefined, content:
   return readDrag(content, target.range)?.pos?.h == null
 }
 
+/** Target ranges may only be used against the snapshot that produced them. */
+export function selectionIsCurrent(target: StudioTarget, no: number, content: string): boolean {
+  return target.no === no && target.sourceSnapshot === content
+}
+
 /** Only objects whose source and positioning belong to this selectable root. */
 export function isMultiSelectable(target: StudioTarget, content: string): boolean {
-  if (!target.range || target.nested || target.prop || target.el.closest('[data-studio-background]') || !(target.element || target.kind === 'component')) return false
+  if (!selectionIsCurrent(target, target.no, content) || !target.range || target.nested || target.prop || target.el.closest('[data-studio-background]') || !(target.element || target.kind === 'component')) return false
   const drag = readDrag(content, target.range)
   if (!drag?.pos) return false
   const unit = positionedUnit(content, target.range)

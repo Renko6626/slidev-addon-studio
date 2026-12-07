@@ -10,7 +10,7 @@ import { adjustShape, lineEndpoints, lineFromPoints, localPoint, presetShape } f
 import type { Point, ShapeBox, ShapeHandle, ShapeOptions, ShapePreset } from '../../shared/shapes'
 import { onDomEvent } from './useDomEvent'
 
-type Host = Pick<StudioContext, 'canvas' | 'no' | 'content' | 'commit' | 'sourceReady' | 'selectInserted'>
+type Host = Pick<StudioContext, 'baseline' | 'canvas' | 'no' | 'content' | 'commit' | 'sourceReady' | 'selectInserted'>
 export function useShapeTools(studio: Host) {
   const drawing = ref<ShapePreset | null>(null)
   const drawnBox = shallowRef<ShapeBox | null>(null)
@@ -22,6 +22,7 @@ export function useShapeTools(studio: Host) {
     return source ? { ...source, ...adjustment.value } : null
   })
   let anchor: Point | null = null
+  let base: ReturnType<Host['baseline']>
   let page = 0
   let handle: ShapeHandle | null = null
   let target: StudioTarget | null = null
@@ -53,6 +54,7 @@ export function useShapeTools(studio: Host) {
     library.value = null
     drawing.value = preset
     page = studio.no()
+    base = studio.baseline()
   }
   function beginDraw(event: PointerEvent) {
     if (event.button !== 0 || !drawing.value || busy.value) return
@@ -72,6 +74,7 @@ export function useShapeTools(studio: Host) {
     box = { ...studio.canvas.boxOf(selected.el), rotate: pos.rotate }
     originalStyle = selected.el.getAttribute('style') ?? ''
     page = studio.no()
+    base = studio.baseline()
     handle = id
     adjusting.value = true
   }
@@ -118,7 +121,7 @@ export function useShapeTools(studio: Host) {
       const inserted = appendElement(studio.content(), createShape(preset, insertedBox))
       const no = page
       cancel()
-      await studio.commit(inserted.content, action('actionInsert', { name: { key: 'shape' } }))
+      await studio.commit(inserted.content, action('actionInsert', { name: { key: 'shape' } }), { baseline: base })
       if (studio.no() === no && await studio.selectInserted('StudioShape', inserted.range)) {
         activePanel.value = 'inspect'
         inspectorVisible.value = true
@@ -134,7 +137,7 @@ export function useShapeTools(studio: Host) {
       else if (adjustment.value) next = patchShape(next, held.range!, adjustment.value)
       // Keep the last preview visible until the source render takes over.
       if (next !== studio.content()) {
-        try { await studio.commit(next, action('actionElementFormat')); cancel(false) }
+        try { await studio.commit(next, action('actionElementFormat'), { baseline: base }); cancel(false) }
         catch (error) { cancel(); throw error }
       }
       else cancel()

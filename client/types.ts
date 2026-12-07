@@ -28,6 +28,9 @@ export interface StudioTarget {
   no: number
   /** Where it lives in the slide's Markdown, once resolved against the source. */
   range: SourceRange | null
+  /** The exact source snapshot against which this selection was resolved. */
+  sourceSnapshot?: string
+  staleSource?: boolean
   kind: TargetKind
   /** Tag name for html/component targets. */
   tag?: string

@@ -1,17 +1,18 @@
 import { resizeShapeBox } from '../../shared/shapes'
-import { action } from '../i18n'
-import type { ActionLabel } from '../i18n'
+import { action, t } from '../i18n'
+import type { StudioContext } from '../context'
 import type { DragPos, StudioTarget } from '../types'
 import type { Box, Guide } from './useSnapping'
 import type { useSlideCanvas } from './useSlideCanvas'
 import { ref, shallowRef } from 'vue'
+import { selectionIsCurrent } from '../selection-target'
 import { mappedElements } from '../dom'
 import { onDomEvent } from './useDomEvent'
 import { DRAG_WRAPPER_PADDING, readDrag, writeDrag } from '../md/drag'
 import { readElement } from '../md/elements'
 import { movePositions } from '../md/batch'
 import { boundsOf } from '../selection-geometry'
-import { busy, editing, gridEnabled, gridSize, snapEnabled, tableEditing } from '../state'
+import { reportError, busy, editing, gridEnabled, gridSize, snapEnabled, tableEditing } from '../state'
 import { snapBox } from './useSnapping'
 
 export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
@@ -58,7 +59,8 @@ export function useTransformGizmo(context: {
   getContent: () => string
   /** The slide being edited, so a gesture cannot land on a different one. */
   getNo: () => number
-  commit: (content: string, label: ActionLabel, options?: { skipHmr?: boolean, keepSelection?: boolean }) => Promise<void>
+  baseline: StudioContext['baseline']
+  commit: StudioContext['commit']
   /** Selects what lies under a point, for a press on the overlay that was a click. */
   selectThrough: (x: number, y: number) => void
   onDoubleClick?: (event: PointerEvent) => void
@@ -87,6 +89,7 @@ export function useTransformGizmo(context: {
   let others: Box[] = []
   let painted: HTMLElement | null = null
   let restore = ''
+  let startBase: ReturnType<StudioContext['baseline']>
   let startNo = 0
   let press = { x: 0, y: 0 }
   let lastClick: { at: number, x: number, y: number, el: HTMLElement } | null = null
@@ -115,7 +118,12 @@ export function useTransformGizmo(context: {
     if (current.element === 'text' && readDrag(context.getContent(), current.range)?.pos?.h == null && next.type === 'resize' && !['e', 'w'].includes(next.handle))
       return
 
+    startBase = context.baseline()
     const targets = context.getTargets?.() ?? [current]
+    if (targets.some(item => !selectionIsCurrent(item, context.getNo(), context.getContent()))) {
+      reportError(t('selectionChanged'))
+      return
+    }
     if (targets.length > 1) {
       lastClick = null
       if (next.type !== 'move' || event.shiftKey) return
@@ -291,8 +299,15 @@ export function useTransformGizmo(context: {
     if (group.length) {
       const next = active.value && context.getNo() === startNo
         ? movePositions(context.getContent(), group.map(item => item.target.range!), groupDelta.x, groupDelta.y) : null
+      const paintedGroup = group
       clearGroup(next === null)
-      if (next !== null) await context.commit(next, action('actionMove'), { skipHmr: true, keepSelection: true })
+      if (next !== null) {
+        try { await context.commit(next, action('actionMove'), { keepSelection: true, baseline: startBase }) }
+        catch (error) {
+          for (const item of paintedGroup) item.el.setAttribute('style', item.style)
+          reportError(error)
+        }
+      }
       return
     }
     if (!armed.value)
@@ -369,19 +384,20 @@ export function useTransformGizmo(context: {
     const next = writeDrag(content, target.range, pos)
     const label = wasResize ? action('actionResize') : action('actionMove')
 
-    // An element that already had a position only changes its numbers, and the
-    // paint above already shows the result. Rebuilding the slide for that is
-    // what made dragging feel heavy and dropped the selection on every move, so
-    // the write skips HMR and the painted style stands, exactly as Slidev's own
-    // `v-drag` does. A block being positioned for the first time does need the
-    // re-render, since only then does the directive take over its layout.
+    // Keep an already-positioned object's painted preview until HMR lands.
     const inPlace = hadPosition
     if (!inPlace && painted)
       painted.setAttribute('style', restore)
     if (!inPlace)
       painted = null
 
-    await context.commit(next, label, { skipHmr: inPlace, keepSelection: inPlace })
+    const element = painted
+    const style = restore
+    try { await context.commit(next, label, { keepSelection: inPlace, baseline: startBase }) }
+    catch (error) {
+      if (element) element.setAttribute('style', style)
+      reportError(error)
+    }
     preview.value = null
     target = null
   })

@@ -11,7 +11,7 @@ import { activePanel, busy, editing, inspectorVisible, library, reportError, sel
 import { assetApi, readAsBase64 } from './useDeckApi'
 import { assetAccept, assetKind } from '../../shared/assets'
 
-interface ImageRequest { no: number, field?: { range: SourceRange, source: string, prop: PropMeta, tag?: string }, background?: boolean, replace?: { range: SourceRange, source: string } }
+interface ImageRequest { baseline: ReturnType<StudioContext['baseline']>, no: number, field?: { range: SourceRange, source: string, prop: PropMeta, tag?: string }, background?: boolean, replace?: { range: SourceRange, source: string } }
 export const imageLibraryRequest = shallowRef<ImageRequest | null>(null)
 export const imagePending = ref(false)
 
@@ -21,12 +21,12 @@ export function useImageInsertion(studio: StudioContext = useStudio()) {
     if (field) {
       const { owner, prop } = field
       if (!owner.range || owner.no !== studio.no() || !readComponentString(studio.content(), owner.range, prop).editable) return null
-      return { no: studio.no(), field: { range: [...owner.range], source: getBlock(studio.content(), owner.range), prop, tag: owner.tag } }
+      return { baseline: studio.baseline(), no: studio.no(), field: { range: [...owner.range], source: getBlock(studio.content(), owner.range), prop, tag: owner.tag } }
     }
     const range = selection.value?.range
     if (replace && (!range || readElement(studio.content(), range)?.kind !== 'image')) return null
     if (background && (studio.frontmatter().layout !== 'none' || !isFreeCanvasPage(studio.no(), studio.content()))) return null
-    return { no: studio.no(), background, ...(replace && range ? { replace: { range: [...range], source: getBlock(studio.content(), range) } } : {}) }
+    return { baseline: studio.baseline(), no: studio.no(), background, ...(replace && range ? { replace: { range: [...range], source: getBlock(studio.content(), range) } } : {}) }
   }
   function dimensions(url: string): Promise<{ width: number, height: number }> {
     return new Promise((resolve, reject) => {
@@ -45,7 +45,7 @@ export function useImageInsertion(studio: StudioContext = useStudio()) {
     if (request.background) {
       if (studio.frontmatter().layout !== 'none' || !isFreeCanvasPage(studio.no(), studio.content()))
         throw new Error(t('backgroundFreeCanvasOnly'))
-      await changePageBackground(studio, { kind: 'image', value: asset.url })
+      await changePageBackground(studio, { kind: 'image', value: asset.url }, request.baseline)
       library.value = null
       imageLibraryRequest.value = null
       activePanel.value = 'layout'
@@ -70,7 +70,7 @@ export function useImageInsertion(studio: StudioContext = useStudio()) {
       next = inserted.content
       range = inserted.range
     }
-    await studio.commit(next, action(request.replace || request.field ? 'actionReplaceImage' : 'actionInsert', request.replace || request.field ? undefined : { name: asset.name }))
+    await studio.commit(next, action(request.replace || request.field ? 'actionReplaceImage' : 'actionInsert', request.replace || request.field ? undefined : { name: asset.name }), { baseline: request.baseline })
     if (studio.no() !== request.no) return
     if (!await studio.selectInserted(request.field?.tag ?? 'img', range)) return
     library.value = null

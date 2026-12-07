@@ -1,172 +1,192 @@
-import type { SourceRange, StudioTarget, TargetKind } from '../types'
-import { nextTick, onScopeDispose, watchEffect } from 'vue'
-import { mappedElements, slideElement } from '../dom'
-import { describeTarget as describe, parseHint, sameRange } from '../selection-target'
-import { selection, selectedTargets, setSelectedTargets, studioOpen } from '../state'
+import type { SourceRange, StudioTarget } from '../types'
+import { nextTick, onScopeDispose, watch, watchEffect } from 'vue'
+import { mappedElements } from '../dom'
+import { describeTarget as describe, sameRange, selectionIsCurrent, acceptRenderedTarget, observeRenderedElements } from '../selection-target'
+import { selection, selectedTargets, setSelectedTargets, studioOpen, invalidateSelection } from '../state'
+import { t } from '../i18n'
+import { getBlock, toLines } from '../md/lines'
 
-/** Keep selected objects bound to the rendered slide after source changes. */
+/** Locate the affected lines of a write we initiated, not an external change. */
+export function writtenRange(before: string, after: string, range: SourceRange): SourceRange | null {
+  const old = toLines(before), next = toLines(after)
+  let start = 0
+  while (start < old.length && start < next.length && old[start] === next[start]) start++
+  let end = old.length, newEnd = next.length
+  while (end > start && newEnd > start && old[end - 1] === next[newEnd - 1]) { end--; newEnd-- }
+  if (end <= range[0]) return [range[0] + newEnd - end, range[1] + newEnd - end]
+  if (start >= range[1]) return range
+  // This write changed only the selected block. Its new extent may differ
+  // (for example wrapping a paragraph in v-drag or editing multiline text).
+  if (start >= range[0] && end <= range[1] && newEnd > start)
+    return [range[0], range[1] + newEnd - end]
+  return null
+}
+
+interface WriteToken {
+  targets: StudioTarget[]
+  no: number
+  before: string
+  intended?: string
+}
+
+/** Keep selections bound only while the source identity remains established. */
 export function useSelectionRebind(no: () => number, content: () => string) {
-  /**
-   * After a write the slide re-renders and the old element is gone, often at a
-   * slightly different line. Finding the nearest element of the same kind keeps
-   * the selection, and every panel bound to it, alive across an edit.
-   */
-  async function reselect(hint: SourceRange | null, kind: TargetKind, tag?: string) {
-    const expected = selection.value
-    const slideNo = no()
-    await nextTick()
+  let pending: WriteToken | null = null
 
-    // A re-render can land a frame or several later, and binding at a fixed
-    // delay bound the selection to the element that was about to be thrown
-    // away: the outline vanished and the next press went to the slide instead
-    // of to the overlay, so every other drag did nothing. Waiting for an
-    // element that is actually in the document, and rebinding again if that one
-    // is replaced too, is what keeps a selection alive across an edit.
-    const deadline = Date.now() + 1500
-    let bound: StudioTarget | null = null
-    let fallback: StudioTarget | null = null
-
-    while (Date.now() < deadline) {
-      if (selection.value !== expected || no() !== slideNo || !studioOpen.value)
-        return
-      if ((!hint && !expected?.prop) || !slideElement(slideNo))
-        return
-
-      // Another block's text may have grown before this object. Its old DOM
-      // signature can still locate it in the new source, unlike its old line.
-      const resolved = expected ? describe(expected.el, slideNo, content()).range : null
-      const line = (resolved ?? hint)?.[0] ?? 0
-      const best = mappedElements(slideNo)
-        .filter(el => expected?.prop
-          ? el.dataset.studioProp === expected.prop
-          : (el.dataset.studioKind ?? 'unknown') === kind && el.dataset.studioTag === tag)
-        // Attached is the test, not visible: an element that has just been
-        // given `v-click` is hidden at the current step, and refusing to
-        // rebind to it leaves the selection on a node that no longer exists.
-        .filter(el => document.contains(el))
-        .map(el => ({ el, start: parseHint(el.dataset.studioSrc)?.[0] ?? Number.POSITIVE_INFINITY }))
-        .sort((a, b) => Math.abs(a.start - line) - Math.abs(b.start - line))[0]?.el
-
-      const candidate = best ? describe(best, slideNo, content()) : null
-      fallback = candidate ?? fallback
-
-      // The source is updated the moment the write returns, while the rebuilt
-      // DOM lands a few frames later. Binding in between describes the old
-      // element against the new Markdown, which cannot be traced, so the
-      // selection came back with no range and nothing could be edited or
-      // deleted afterwards. Waiting for the two to agree is the fix.
-      if (candidate?.range || candidate?.prop) {
-        bound = candidate
-        break
-      }
-
-      await new Promise(resolve => setTimeout(resolve, 40))
+  function beginWrite(intended?: string): WriteToken {
+    if (pending) throw new Error(t('sourceBusy'))
+    const targets = selectedTargets.value
+    if (targets.some(target => !selectionIsCurrent(target, no(), content()))) {
+      invalidateSelection()
+      throw new Error(t('selectionChanged'))
     }
-
-    // Keep what the user had if nothing can be traced at all. An edit that
-    // briefly cannot be rebound used to empty the whole panel, which read as
-    // the editor losing the thing you were working on.
-    const next = bound ?? fallback
-    if (next && selection.value === expected && no() === slideNo && studioOpen.value)
-      selection.value = next
+    return pending = { targets, no: no(), before: content(), intended }
   }
 
-  /**
-   * Rebinds the selection when the slide is re-rendered under it.
-   *
-   * Any rebuild replaces the DOM, and the selection then points at a node that
-   * is no longer on screen: the outline and the handles disappear, and the next
-   * press lands on the slide rather than on them. That happens on every edit
-   * the editor makes, and also when the author edits the Markdown by hand.
-   */
-  let rebinding = false
-  let observer: MutationObserver | null = null
+  function cancelWrite(token: WriteToken) {
+    if (pending !== token) return
+    pending = null
+    if (token.before !== content() && selection.value === token.targets.at(-1)) invalidateSelection()
+  }
 
-  watchEffect(() => {
-    observer?.disconnect()
-    observer = null
+  function stillSelected(token: WriteToken) {
+    return no() === token.no && studioOpen.value && selection.value === token.targets.at(-1)
+      && selectedTargets.value.length === token.targets.length
+      && selectedTargets.value.every((target, index) => target === token.targets[index])
+  }
 
-    if (!studioOpen.value)
-      return
-
-    // Watched on the document rather than on the slide, or even on the canvas.
-    // A rebuild replaces the slide's own root, so an observer bound there is
-    // watching a detached node from the first edit onwards. The canvas is no
-    // better: Studio's open state is remembered, so on an ordinary page load
-    // this effect runs before `#slide-content` exists, and nothing here is
-    // reactive to the DOM appearing later. The result was an editor that
-    // rebound correctly only if you had toggled it open by hand, which is why
-    // the second drag worked while testing and not while presenting.
-    observer = new MutationObserver(() => {
-      const current = selection.value
-      if (selectedTargets.value.length > 1 && selectedTargets.value.some(item => !document.contains(item.el))) {
-        if (!rebinding) {
-          rebinding = true
-          reselectTargets(selectedTargets.value).finally(() => (rebinding = false))
-        }
+  async function finishWrite(token: WriteToken, keepSelection = false) {
+    if (pending !== token) return
+    try {
+      if (!token.targets.length || !stillSelected(token)) return
+      const after = content()
+      if (token.intended !== undefined && token.intended.trim() !== after.trim()) {
+        invalidateSelection()
         return
       }
-      if (rebinding || !current || document.contains(current.el))
+      const regions = token.targets.map(target => target.range ? writtenRange(token.before, after, target.range) : null)
+      // Geometry updates can affect multiple disjoint objects. They retain
+      // their precise ranges and signatures when the line count is unchanged.
+      if (keepSelection && toLines(token.before).length === toLines(after).length) {
+        const next = token.targets.map(target => describe(target.el, token.no, after, true))
+        if (next.every((target, index) => target.prop || sameRange(target.range, token.targets[index].range))) {
+          for (let index = 0; index < regions.length; index++) regions[index] = token.targets[index].range
+          if (next.every(target => document.contains(target.el))) {
+            // The server response can arrive before the new DOM. Unchanged
+            // ranges are still valid after our own completed in-place write.
+            for (const el of mappedElements(token.no)) {
+              const old = describe(el, token.no, token.before, true)
+              const updated = describe(el, token.no, after, true)
+              if (old.range && updated.range && sameRange(old.range, updated.range)
+                && getBlock(token.before, old.range) === getBlock(after, updated.range))
+                acceptRenderedTarget(updated)
+            }
+            next.forEach(acceptRenderedTarget)
+            setSelectedTargets(next)
+            return
+          }
+        }
+      }
+      if (token.targets.some((target, index) => !target.prop && !regions[index])) {
+        invalidateSelection()
         return
-
-      // A selection that failed to trace has no range of its own, so the
-      // element's own stamp is the hint. Without it the rebind gave up at once
-      // and the selection stayed on a node that had gone.
-      const hint = current.range ?? parseHint(current.el.dataset.studioSrc)
-      rebinding = true
-      reselect(hint, current.kind, current.tag).finally(() => (rebinding = false))
-    })
-    observer.observe(document.body, { childList: true, subtree: true })
-  })
-
-  onScopeDispose(() => { observer?.disconnect() })
-
-  /**
-   * Selects a block that was just inserted.
-   *
-   * Insertion appends to the end of the slide, so the last matching element is
-   * the new one. For a plain Markdown block there is no tag to match on, so the
-   * last mapped element of the slide is the best available answer.
-   */
-  async function selectInserted(tag?: string, range?: SourceRange): Promise<boolean> {
-    const expected = selection.value
-    const slideNo = no()
-    await nextTick()
-    if (range) {
-      const currentNo = slideNo
+      }
       const deadline = Date.now() + 1500
-      while (Date.now() < deadline && no() === currentNo && selection.value === expected) {
-        const candidate = mappedElements(currentNo)
-          .filter(el => !tag || el.dataset.studioTag === tag)
-          .map(el => describe(el, currentNo, content()))
-          .find(item => item.range?.[0] === range[0] && item.range[1] === range[1])
-        if (candidate) {
-          selection.value = candidate
-          return true
+      await nextTick()
+      while (Date.now() < deadline && stillSelected(token) && content() === after) {
+        const live = mappedElements(token.no).filter(el => document.contains(el)).map(el => describe(el, token.no, after, true))
+        const targets = token.targets.map((previous, index) => {
+          const region = regions[index]
+          const matches = live.filter(target => previous.prop
+            ? target.prop === previous.prop
+            : target.kind === previous.kind && target.tag === previous.tag && target.range && region
+              && target.range[0] >= region[0] && target.range[1] <= region[1])
+          // Never choose the nearest same-kind object or a first duplicate.
+          return matches.length === 1 ? matches[0] : null
+        })
+        if (targets.every((target): target is StudioTarget => !!target) && new Set(targets.map(target => target.el)).size === targets.length) {
+          targets.forEach(acceptRenderedTarget)
+          setSelectedTargets(targets)
+          return
         }
         await new Promise(resolve => setTimeout(resolve, 40))
       }
-      return false
+      if (stillSelected(token)) invalidateSelection()
     }
-    await new Promise(resolve => setTimeout(resolve, 120))
+    finally {
+      if (pending === token) pending = null
+    }
+  }
 
-    const candidates = mappedElements(no())
-    const matching = tag ? candidates.filter(el => el.dataset.studioTag === tag) : candidates
-    const el = matching.at(-1) ?? candidates.at(-1)
-    if (el)
-      selection.value = describe(el, no(), content())
-    return !!el
+  watch(selection, target => {
+    if (!pending && target && selectionIsCurrent(target, no(), content()))
+      observeRenderedElements(mappedElements(no()), content())
+  }, { flush: 'sync' })
+
+  // An external source edit cannot establish which of several otherwise
+  // identical objects survived. Drop the selection before subsequent actions
+  // can use its former line numbers (including when its DOM node survives).
+  watch(content, (next, before) => {
+    if (next !== before && !pending && selection.value && selection.value.sourceSnapshot !== next)
+      invalidateSelection()
+  }, { flush: 'sync' })
+
+  let observer: MutationObserver | null = null
+  watchEffect(() => {
+    observer?.disconnect()
+    observer = null
+    if (!studioOpen.value) return
+
+    observer = new MutationObserver(() => {
+      if (pending || !selection.value || selectedTargets.value.every(target => document.contains(target.el))) return
+      const targets = selectedTargets.value
+      if (targets.some(target => !selectionIsCurrent(target, no(), content()))) { invalidateSelection(); return }
+      // Component-only HMR did not change Markdown. Exact ranges are still
+      // valid, but require one live candidate for every selected object.
+      const live = mappedElements(no()).map(el => describe(el, no(), content()))
+      const rebound = targets.map(previous => {
+        const matches = live.filter(target => previous.prop ? target.prop === previous.prop
+          : target.kind === previous.kind && target.tag === previous.tag && sameRange(target.range, previous.range))
+        return matches.length === 1 ? matches[0] : null
+      })
+      if (rebound.every((target): target is StudioTarget => !!target)) setSelectedTargets(rebound)
+      else invalidateSelection()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+  })
+  onScopeDispose(() => { observer?.disconnect() })
+
+  async function selectInserted(tag?: string, range?: SourceRange): Promise<boolean> {
+    const expected = selection.value
+    const slideNo = no(), snapshot = content()
+    await nextTick()
+    if (!range) return false
+    const deadline = Date.now() + 1500
+    while (Date.now() < deadline && no() === slideNo && content() === snapshot && selection.value === expected) {
+      const candidates = mappedElements(slideNo).filter(el => !tag || el.dataset.studioTag === tag)
+        .map(el => describe(el, slideNo, snapshot)).filter(target => sameRange(target.range, range))
+      const roots = candidates.filter(target => !candidates.some(other => other.el !== target.el && other.el.contains(target.el)))
+      if (roots.length === 1) {
+        selection.value = roots[0]
+        return true
+      }
+      await new Promise(resolve => setTimeout(resolve, 40))
+    }
+    return false
   }
 
   async function selectInsertedMany(items: { range: SourceRange, tag?: string }[]) {
     if (!items.length) return false
-    const expected = selection.value, expectedTargets = selectedTargets.value, slideNo = no()
+    const expected = selection.value, expectedTargets = selectedTargets.value, slideNo = no(), snapshot = content()
     await nextTick()
     const deadline = Date.now() + 1500
-    while (Date.now() < deadline && no() === slideNo && selection.value === expected && selectedTargets.value === expectedTargets && studioOpen.value) {
-      const live = mappedElements(slideNo).map(el => describe(el, slideNo, content()))
-      const targets = items.map(item => live.find(target => sameRange(target.range, item.range) && (!item.tag || item.tag === target.tag)))
-      if (targets.every((target): target is StudioTarget => !!target)) {
+    while (Date.now() < deadline && no() === slideNo && content() === snapshot && selection.value === expected && selectedTargets.value === expectedTargets && studioOpen.value) {
+      const live = mappedElements(slideNo).map(el => describe(el, slideNo, snapshot))
+      const targets = items.map(item => {
+        const matches = live.filter(target => sameRange(target.range, item.range) && (!item.tag || item.tag === target.tag))
+        return matches.length === 1 ? matches[0] : null
+      })
+      if (targets.every((target): target is StudioTarget => !!target) && new Set(targets.map(target => target.el)).size === targets.length) {
         setSelectedTargets(targets)
         return true
       }
@@ -175,13 +195,5 @@ export function useSelectionRebind(no: () => number, content: () => string) {
     return false
   }
 
-  async function reselectTargets(targets: StudioTarget[]) {
-    const items = targets.flatMap(target => {
-      const resolved = describe(target.el, no(), content()).range ?? target.range
-      return resolved ? [{ range: resolved, tag: target.tag }] : []
-    })
-    return selectInsertedMany(items)
-  }
-
-  return { reselect, selectInserted, selectInsertedMany, reselectTargets }
+  return { beginWrite, finishWrite, cancelWrite, selectInserted, selectInsertedMany }
 }

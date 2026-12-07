@@ -13,7 +13,7 @@ import StudioIcon from '../parts/StudioIcon.vue'
 
 const studio = useStudio()
 const nav = useNav()
-const { duplicate, remove, move } = useDeckActions()
+const { duplicate, remove, move, baseline } = useDeckActions()
 const slides = computed(() => nav.slides.value)
 const showThumbnails = useLocalStorage('slidev-studio:slide-thumbnails', true)
 const list = ref<HTMLElement | null>(null)
@@ -40,15 +40,15 @@ function go(no: number) {
  * eleven times is not. The drop target is tracked per row so the list shows
  * where the slide will land.
  */
-const dragging = ref<number | null>(null)
+const dragging = ref<{ no: number, base: ReturnType<typeof baseline> } | null>(null)
 const over = ref<number | null>(null)
 
 function onDragStart(no: number) {
-  dragging.value = no
+  dragging.value = { no, base: baseline(no) }
 }
 
 function onDragOver(no: number) {
-  if (dragging.value !== null && dragging.value !== no)
+  if (dragging.value !== null && dragging.value.no !== no)
     over.value = no
 }
 
@@ -56,9 +56,9 @@ async function onDrop(no: number) {
   const from = dragging.value
   dragging.value = null
   over.value = null
-  if (from === null || from === no)
+  if (from === null || from.no === no)
     return
-  await move(from, no)
+  await move(from.no, no, from.base)
 }
 
 onDomEvent(window, 'dragend', () => {
@@ -78,7 +78,7 @@ onDomEvent(window, 'dragend', () => {
     <div ref="list" class="studio-filmstrip__list" :aria-label="t('slides')">
       <div
         v-for="slide in slides" :key="slide.no" class="studio-slide-item"
-        :class="{ 'is-current': slide.no === studio.no(), 'is-over': over === slide.no, 'is-dragging': dragging === slide.no }"
+        :class="{ 'is-current': slide.no === studio.no(), 'is-over': over === slide.no, 'is-dragging': dragging?.no === slide.no }"
         @dragover.prevent="onDragOver(slide.no)" @drop.prevent="onDrop(slide.no)"
       >
         <span class="studio-slide-item__no">{{ slide.no }}</span>

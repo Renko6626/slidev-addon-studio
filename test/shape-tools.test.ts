@@ -21,7 +21,7 @@ function setup(preset: 'roundRect' | 'lineArrow' = 'roundRect') {
   studioOpen.value = true; editing.value = false; busy.value = false
   selection.value = { el, no: 1, range: [0, 1], kind: 'component', tag: 'StudioShape', element: 'shape', positioned: true, nested: false, label: 'Shape' }
   const canvas = { scale: ref(1), toCanvas: (x: number, y: number) => ({ x, y }), originOf: () => ({ x: 0, y: 0 }), boxOf: () => ({ x: 20, y: 30, w: 200, h: preset === 'lineArrow' ? 16 : 100 }) } as any
-  const tools = scope.run(() => useShapeTools({ canvas, no: () => 1, content: () => source, sourceReady: () => true, selectInserted: async () => true, commit: async next => { source = next; commits++ } }))!
+  const tools = scope.run(() => useShapeTools({ canvas, baseline: () => ({ no: 1, base: { filepath: 'slides.md', index: 0, raw: source } }), no: () => 1, content: () => source, sourceReady: () => true, selectInserted: async () => true, commit: async next => { source = next; commits++ } }))!
   return { tools, el, source: () => source, commits: () => commits }
 }
 it('previews radius while dragging and writes only on release; Escape discards the next gesture', async () => {

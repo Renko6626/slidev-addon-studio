@@ -49,16 +49,17 @@ describe('multiple independent objects', () => {
 })
 
 it.each(['align', 'duplicate', 'delete'] as const)('reverts the whole %s action with one real history undo', async (operation) => {
-  slide.info = ref({ content })
+  const info = (text: string) => ({ content: text, source: { contentRaw: text, filepath: 'slides.md', index: 0, raw: text } })
+  slide.info = ref(info(content))
   let writes = 0
   vi.stubGlobal('fetch', async (_url: string, options: { body: string }) => {
     writes++
-    return { ok: true, json: async () => ({ content: JSON.parse(options.body).content }) }
+    return { ok: true, json: async () => info(JSON.parse(options.body).patch.content) }
   })
   const source = useSlideSource(1)
   const history = useStudioHistory()
   const targets = ranges.map((range, index) => ({
-    range, no: 1, kind: 'component', positioned: true, nested: false, label: 'Object',
+    range, sourceSnapshot: content, no: 1, kind: 'component', positioned: true, nested: false, label: 'Object',
     el: { getBoundingClientRect: () => ({ left: index * 200, top: index * 30, width: 100, height: 80 }) },
   } as unknown as StudioTarget))
   setSelectedTargets(targets)
@@ -93,9 +94,9 @@ it('warns before deleting a question control and leaves its independent children
   let source = original
   const confirm = vi.fn(() => false)
   vi.stubGlobal('window', { confirm })
-  const target = { range: [0, 1], no: 1, kind: 'component', tag: 'StudioQuestion', label: 'Question', el: {} } as StudioTarget
+  const target = { range: [0, 1], sourceSnapshot: original, no: 1, kind: 'component', tag: 'StudioQuestion', label: 'Question', el: {} } as StudioTarget
   setSelectedTargets([target])
-  const studio = { content: () => source, commit: async (next: string) => { source = next } } as unknown as StudioContext
+  const studio = { no: () => 1, content: () => source, commit: async (next: string) => { source = next } } as unknown as StudioContext
   await deleteBlock(studio, target)
   expect(source).toBe(original)
   expect(selection.value).toBe(target)

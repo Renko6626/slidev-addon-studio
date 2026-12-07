@@ -1,72 +1,48 @@
 import type { ActionLabel } from '../i18n'
-import type { SlidePatch } from '@slidev/types'
+import type { SlideInfo, SlidePatch } from '@slidev/types'
 import type { MaybeRefOrGetter } from 'vue'
+import type { WriteBaseline } from '../../shared/write-baseline'
 import { useDynamicSlideInfo } from '@slidev/client/composables/useSlideInfo.ts'
 import { computed, ref, toValue } from 'vue'
 import { patchFrontmatterRaw } from '../md/frontmatter'
-import { busy, reportError } from '../state'
-import { t } from '../i18n'
+import { busy, invalidateSelection, reportError, selection } from '../state'
+import { action, t } from '../i18n'
+import { serverErrorText } from '../i18n/errors'
 import { trackProjectWrite } from '../project-save'
 
-/**
- * The single write path to the deck.
- *
- * Every editor action ends here: it produces new Markdown for the slide and
- * posts it to Slidev's own slide endpoint, the same one the built-in editor
- * and `v-drag` use. The Markdown file stays the source of truth, so anything
- * Studio does is a diff the user can read, revert, or write by hand instead.
- */
+/** A draft remembers both its page and the exact source it was derived from. */
+export interface SlideSourceBaseline {
+  no: number
+  base: WriteBaseline
+}
 
-type HistoryEntry =
-  | { kind: 'content', label: ActionLabel, no: number, before: string, after: string }
-  | { kind: 'frontmatter', label: ActionLabel, no: number, before: Record<string, any>, after: Record<string, any> }
-  | { kind: 'frontmatterRaw', label: ActionLabel, no: number, before: string, after: string }
+interface HistoryEntry {
+  label: ActionLabel
+  no: number
+  before: WriteBaseline
+  after: WriteBaseline
+  undo: SlidePatch
+  redo: SlidePatch
+}
 
 const undoStack = ref<HistoryEntry[]>([])
 const redoStack = ref<HistoryEntry[]>([])
 const HISTORY_LIMIT = 100
+let writing = false
 
 export const canUndo = computed(() => undoStack.value.length > 0)
 export const canRedo = computed(() => redoStack.value.length > 0)
 export const lastAction = computed(() => undoStack.value.at(-1)?.label ?? null)
 
-async function send(no: number, data: SlidePatch) {
-  const { info } = useDynamicSlideInfo(no)
-  busy.value = true
-  try {
-    return await trackProjectWrite(async () => {
-      // Slidev's update helper parses JSON without checking HTTP status. Check
-      // the response here so a failed disk write cannot appear as "saved".
-      const response = await fetch(`${import.meta.env.BASE_URL}__slidev/slides/${no}.json`, {
-        method: 'POST',
-        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      })
-      if (!response.ok) throw new Error(t('errorRequest', { status: response.status }))
-      const result = await response.json()
-      if (result?.error) throw new Error(result.error)
-      info.value = result
-      return result
-    })
-  }
-  catch (error) {
-    reportError(error)
-    throw error
-  }
-  finally {
-    busy.value = false
-  }
+function readBase(info: SlideInfo | null): WriteBaseline | null {
+  const source = info?.source
+  if (!source || typeof source.raw !== 'string')
+    return null
+  return { filepath: source.filepath, index: source.index, raw: source.raw }
 }
 
-/** The frontmatter block as the deck has it right now, not as it was cached. */
-async function currentFrontmatterRaw(no: number): Promise<string | null> {
-  try {
-    const info = await fetch(`${import.meta.env.BASE_URL}__slidev/slides/${no}.json`).then(r => r.json())
-    return typeof info?.frontmatterRaw === 'string' ? info.frontmatterRaw : null
-  }
-  catch {
-    return null
-  }
+function sameBase(a: WriteBaseline | null, b: WriteBaseline | null) {
+  return !!a && !!b && a.filepath === b.filepath && a.index === b.index && a.raw === b.raw
 }
 
 function push(entry: HistoryEntry) {
@@ -76,101 +52,157 @@ function push(entry: HistoryEntry) {
   redoStack.value = []
 }
 
+/** All slide writes capture a fixed page and source before the first await. */
+async function write(
+  no: number,
+  expected: SlideSourceBaseline | null | undefined,
+  prepare: (info: SlideInfo, base: WriteBaseline) => { patch: SlidePatch, saved?: (result: SlideInfo, after: WriteBaseline) => void } | undefined,
+) {
+  if (busy.value || writing) {
+    const error = new Error(t('sourceBusy'))
+    reportError(error)
+    throw error
+  }
+  writing = true
+  busy.value = true
+  try {
+    const { info } = useDynamicSlideInfo(no)
+    const current = info.value
+    const base = readBase(current)
+    if (!current || !base || (expected !== undefined && (!expected || expected.no !== no || !sameBase(expected.base, base))))
+      return await trackProjectWrite(async () => { throw new Error(t('sourceChanged')) })
+
+    const edit = prepare(current, base)
+    if (!edit) return { no, base }
+
+    return await trackProjectWrite(async () => {
+      const response = await fetch(`${import.meta.env.BASE_URL}@studio/slide`, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ no, base, patch: edit.patch }),
+      })
+      const result = await response.json()
+      if (result?.error) throw new Error(serverErrorText(result), { cause: result.code })
+      if (!response.ok) throw new Error(t('errorRequest', { status: response.status }))
+      const after = readBase(result)
+      if (!after) throw new Error(t('sourceChanged'))
+
+      // Slidev's HMR may have already installed this write, or even a newer
+      // external edit. Never replace a cache entry that moved beyond our base.
+      const cached = readBase(info.value)
+      if (sameBase(cached, base)) info.value = result
+      else if (!sameBase(cached, after)) throw new Error(t('sourceChangedDuringSave'))
+      edit.saved?.(result, after)
+      return { no, base: after }
+    })
+  }
+  catch (error) {
+    // Disk may have moved on before HMR reaches this window.
+    if (error instanceof Error && error.cause === 'sourceConflict' && selection.value?.no === no)
+      invalidateSelection(error)
+    else reportError(error)
+    throw error
+  }
+  finally {
+    writing = false
+    busy.value = false
+  }
+}
+
 export function useSlideSource(no: MaybeRefOrGetter<number>) {
   const slideNo = computed(() => toValue(no))
   const { info } = useDynamicSlideInfo(slideNo)
 
-  const content = computed(() => info.value?.content ?? '')
+  // Work on authored Markdown, not the output of a deck's transformSlide hook.
+  const content = computed(() => info.value?.source.contentRaw ?? '')
   const frontmatter = computed(() => info.value?.frontmatter ?? {})
   const note = computed(() => info.value?.note ?? '')
 
-  /**
-   * Replaces the slide body. `skipHmr` is for gestures that already show their
-   * own result. A drag paints its position directly, so re-rendering mid-drag
-   * would only make it stutter.
-   */
-  async function setContent(next: string, label: ActionLabel, options: { skipHmr?: boolean, history?: boolean } = {}) {
-    const before = content.value
-    if (before === next)
-      return
-    if (options.history !== false)
-      push({ kind: 'content', label, no: slideNo.value, before, after: next })
-    await send(slideNo.value, { content: next, skipHmr: options.skipHmr })
+  function baseline(): SlideSourceBaseline | null {
+    const base = readBase(info.value)
+    return base ? { no: slideNo.value, base } : null
   }
 
-  /**
-   * Frontmatter is sent as raw text rather than as a patch.
-   *
-   * A patch updates Slidev's own resolved copy of the deck, so the file watcher
-   * then finds nothing changed and never rebuilds the slide. Since the layout
-   * is compiled into the slide, switching it that way appeared to do nothing
-   * until the server restarted. Sending the raw block is what Slidev's own
-   * editor does, and it rebuilds properly.
-   *
-   * The raw text is edited line by line, so comments and key order survive.
-   * Anything a line edit cannot safely rewrite falls back to the patch.
-   */
-  async function setFrontmatter(values: Record<string, any>, label: ActionLabel) {
-    // Read the block back from the server first. The cached copy is whatever
-    // the last response left behind, and Slidev does not always answer a write
-    // with the new raw text, so patching the cache meant every control wrote
-    // over the key the one before it had set.
-    const currentRaw = await currentFrontmatterRaw(slideNo.value) ?? info.value?.frontmatterRaw ?? ''
-    const { raw, unhandled } = patchFrontmatterRaw(currentRaw, values)
-
-    const handled = Object.fromEntries(Object.entries(values).filter(([key]) => !unhandled.includes(key)))
-    if (Object.keys(handled).length) {
-      push({ kind: 'frontmatterRaw', label, no: slideNo.value, before: currentRaw, after: raw })
-      await send(slideNo.value, { frontmatterRaw: raw })
-    }
-
-    if (unhandled.length) {
-      const rest = Object.fromEntries(unhandled.map(key => [key, values[key]]))
-      const before: Record<string, any> = {}
-      for (const key of unhandled)
-        before[key] = frontmatter.value[key] ?? null
-      push({ kind: 'frontmatter', label, no: slideNo.value, before, after: rest })
-      await send(slideNo.value, { frontmatter: rest })
-    }
+  function setContent(next: string, label: ActionLabel, options: { history?: boolean, baseline?: SlideSourceBaseline | null } = {}) {
+    const page = slideNo.value
+    return write(page, options.baseline, (current, before) => {
+      if (current.source.contentRaw === next) return
+      return {
+        patch: { content: next },
+        saved: (result, after) => {
+          if (options.history !== false && !sameBase(before, after))
+            push({ label, no: page, before, after, undo: { content: current.source.contentRaw }, redo: { content: result.source.contentRaw } })
+        },
+      }
+    })
   }
 
-  async function setNote(next: string) {
-    await send(slideNo.value, { note: next })
+  /** Keep ordinary YAML line edits and structured edits in one disk write. */
+  async function setFrontmatter(values: Record<string, any>, label: ActionLabel, expected?: SlideSourceBaseline | null) {
+    const page = slideNo.value
+    await write(page, expected, (current, before) => {
+      const original = current.source.frontmatterRaw ?? ''
+      const { raw, unhandled } = patchFrontmatterRaw(original, values)
+      const patch: SlidePatch = {}
+      if (Object.keys(values).some(key => !unhandled.includes(key))) patch.frontmatterRaw = raw
+      if (unhandled.length) patch.frontmatter = Object.fromEntries(unhandled.map(key => [key, values[key]]))
+      if (!Object.keys(patch).length) return
+      return {
+        patch,
+        saved: (result, after) => {
+          if (!sameBase(before, after))
+            push({ label, no: page, before, after, undo: { frontmatterRaw: original }, redo: { frontmatterRaw: result.source.frontmatterRaw ?? '' } })
+        },
+      }
+    })
   }
 
-  return { info, content, frontmatter, note, setContent, setFrontmatter, setNote }
+  async function setNote(next: string, expected?: SlideSourceBaseline | null) {
+    const page = slideNo.value
+    await write(page, expected, (current, before) => {
+      if ((current.note ?? '') === next) return
+      return {
+        patch: { note: next },
+        saved: (result, after) => {
+          if (!sameBase(before, after))
+            push({ label: action('presenterNotes'), no: page, before, after, undo: { note: current.source.note ?? '' }, redo: { note: result.source.note ?? '' } })
+        },
+      }
+    })
+  }
+
+  return { info, content, frontmatter, note, baseline, setContent, setFrontmatter, setNote }
 }
 
-/**
- * Undo and redo replay whole-slide snapshots rather than inverse operations.
- * Slides are small, and storing the text makes every action undoable without
- * each one having to describe its own inverse.
- */
+/** Replay only an exact known snapshot; failed requests leave both stacks intact. */
 export function useStudioHistory() {
-  async function replay(entry: HistoryEntry, direction: 'before' | 'after') {
-    if (entry.kind === 'content')
-      await send(entry.no, { content: entry[direction] })
-    else if (entry.kind === 'frontmatterRaw')
-      await send(entry.no, { frontmatterRaw: entry[direction] })
-    else
-      await send(entry.no, { frontmatter: entry[direction] })
+  function replay(direction: 'undo' | 'redo') {
+    const from = direction === 'undo' ? undoStack : redoStack
+    const to = direction === 'undo' ? redoStack : undoStack
+    const entry = from.value.at(-1)
+    if (!entry) return
+    const expected = direction === 'undo' ? entry.after : entry.before
+    const target = direction === 'undo' ? entry.before : entry.after
+    return write(entry.no, { no: entry.no, base: expected }, () => ({
+      patch: entry[direction],
+      saved: (_result, actual) => {
+        from.value.pop()
+        // Canonical serialization may change whitespace. Use the actual
+        // persisted baseline for the reverse action and its adjacent snapshot,
+        // but do not bridge an external edit between two history entries.
+        const adjacent = from.value.findLast(item => item.no === entry.no)
+        const nextExpected = direction === 'undo' ? 'after' : 'before'
+        if (adjacent && sameBase(adjacent[nextExpected], target))
+          adjacent[nextExpected] = actual
+        if (direction === 'undo') entry.before = actual
+        else entry.after = actual
+        to.value.push(entry)
+      },
+    }))
   }
 
-  async function undo() {
-    const entry = undoStack.value.pop()
-    if (!entry)
-      return
-    redoStack.value.push(entry)
-    await replay(entry, 'before')
-  }
-
-  async function redo() {
-    const entry = redoStack.value.pop()
-    if (!entry)
-      return
-    undoStack.value.push(entry)
-    await replay(entry, 'after')
-  }
+  async function undo() { await replay('undo') }
+  async function redo() { await replay('redo') }
 
   function reset() {
     undoStack.value = []

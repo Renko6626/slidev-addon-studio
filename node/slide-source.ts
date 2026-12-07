@@ -127,13 +127,13 @@ export function splitDeck(markdown: string): RawDeck {
  * delimiter doubles as the separator. The first slide never gets one, because its
  * frontmatter is the deck headmatter.
  */
-export function joinDeck(slideRaws: string[]): string {
+export function joinDeck(slideRaws: string[], eol: '\n' | '\r\n' = '\n'): string {
   const parts = slideRaws.map((raw, idx) => {
     if (idx === 0 || raw.startsWith('---'))
       return raw
     return `---\n${raw.startsWith('\n') ? raw : `\n${raw}`}`
   })
-  return `${parts.join('\n').trim()}\n`
+  return `${parts.join('\n').trim()}\n`.replace(/\n/g, eol)
 }
 
 /** Normalise a slide body the way Slidev's `prettifySlide` does. */

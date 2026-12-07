@@ -1,5 +1,6 @@
 import type { SourceRange, TargetKind } from '../types'
 import { tagSignature } from '../../shared/signature'
+import { scanTags } from '../../shared/html-scan'
 import { toLines } from './lines'
 
 /**
@@ -35,10 +36,10 @@ export interface Signature {
 
 const FENCE = /^\s*(`{3,}|~{3,})/
 
-export function resolveRange(content: string, hint: SourceRange | null, signature: Signature): SourceRange | null {
+export function resolveRange(content: string, hint: SourceRange | null, signature: Signature, trustHint = true): SourceRange | null {
   const lines = toLines(content)
 
-  if (hint && inBounds(hint, lines.length) && matches(lines.slice(hint[0], hint[1]).join('\n'), signature))
+  if (trustHint && hint && inBounds(hint, lines.length) && matches(lines.slice(hint[0], hint[1]).join('\n'), signature))
     return hint
 
   // The sweep below can only find a block that starts a line. A nested tag
@@ -48,6 +49,16 @@ export function resolveRange(content: string, hint: SourceRange | null, signatur
   if (signature.nested)
     return null
 
+  // HTML siblings can share the same Markdown token with no blank separator.
+  // The block sweep cannot count them reliably. A stale hint is only usable
+  // when its tag signature occurs once across the entire source.
+  if (!trustHint && signature.tag) {
+    const candidates = scanTags(content).filter(tag => tag.name.toLowerCase() === signature.tag!.toLowerCase()
+      && (!signature.sig || tagSignature(content.slice(tag.start, tag.insertAt)) === signature.sig))
+    if (candidates.length !== 1) return null
+    const tag = candidates[0]
+    return [tag.startLine, tag.endLine]
+  }
   const candidates: number[] = []
   for (let i = 0; i < lines.length; i++) {
     if (startsBlock(lines, i) && matches(blockText(lines, i), signature))

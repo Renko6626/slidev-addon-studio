@@ -1,16 +1,20 @@
 import type { DragPos, SourceRange, StudioAsset } from '../types'
 import { formatPos } from './drag'
-import { append, insertAfter } from './lines'
+import { insertAfter, toLines } from './lines'
 
 /** Where a newly inserted block should land. */
 export type InsertAt =
   | { mode: 'append' }
   | { mode: 'after', range: SourceRange }
 
-export function insertSnippet(content: string, snippet: string, at: InsertAt): string {
-  return at.mode === 'after'
+export function insertSnippet(content: string, snippet: string, at: InsertAt) {
+  snippet = snippet.trim()
+  const body = content.trimEnd()
+  const start = at.mode === 'after' ? at.range[1] + 1 : body ? toLines(body).length + 1 : 0
+  const next = at.mode === 'after'
     ? insertAfter(content, at.range, snippet)
-    : append(content, snippet)
+    : body ? `${body}\n\n${snippet}\n` : `${snippet}\n`
+  return { content: next, range: [start, start + toLines(snippet).length] as SourceRange }
 }
 
 /** Wraps a snippet so it lands at a fixed spot on the canvas. */
