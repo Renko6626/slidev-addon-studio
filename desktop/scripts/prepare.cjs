@@ -14,13 +14,13 @@ async function writeStudioPackageInfo(resources, { name, version }) {
   await fs.writeFile(path.join(resources, 'studio-package.json'), `${JSON.stringify({ name, version, integrity }, null, 2)}\n`)
 }
 
-async function prepare({ source = 'workspace', root = path.resolve(__dirname, '../..'), resources = path.join(root, 'desktop/studio-resources'), registryUrl, fetchImpl, playbackAsset, offline = false } = {}) {
+async function prepare({ source = 'workspace', root = path.resolve(__dirname, '../..'), resources = path.join(root, 'desktop/studio-resources'), registryUrl, fetchImpl, playbackAsset, offline = false, variant = 'electron' } = {}) {
   const desktop = path.join(root, 'desktop')
   const pnpm = path.join(desktop, 'node_modules/pnpm/bin/pnpm.cjs')
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
   if (manifest.name !== STUDIO_PACKAGE) throw new Error('Studio 包名称不匹配。')
   compareStudioVersions(manifest.version, manifest.version)
-  const desktopRelease = readDesktopRelease(root)
+  const desktopRelease = readDesktopRelease(root, variant)
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'studio-prepare-'))
   try {
     let archive

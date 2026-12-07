@@ -16,11 +16,16 @@ Git services and a workbench are not required.
 
 ## Version and installation
 
-Studio addon `0.5.5` adds guarded source writes, page recovery, and local asset references and replacement. See the [addon release notes](docs/releases/0.5.5.md).
+Studio addon `0.6.0` fixes free-position selection rebinding, drag geometry,
+positioned text editing and undo/redo. See the [addon release notes](docs/releases/0.6.0.md).
 
-- **Stable Windows x64 (Latest):** [Desktop 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) bundles the published addon `0.5.5` in both Windows x64 ZIPs and is offered by the desktop update checker. Choose the lightweight ZIP for online setup or the full ZIP for offline setup of the standard project. See the [validation record](docs/status.md).
+- **Windows x64, 0.6.0:** [Tauri 2 desktop](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.6.0) is the new primary client. The NSIS installer is approximately 30 MiB (pre-release measurement), compared with the previous 159 MiB Electron online ZIP. Standard projects on the same drive share their dependencies. See the [desktop release notes](docs/releases/desktop-0.6.0.md).
+- The previous [Electron 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) remains available during the transition; Electron will be retired after 0.6.0.
 
-Extract the whole ZIP to a writable folder and run `Slidev Studio.exe`. Existing projects keep their pinned addon; use **File → Check Studio updates** to upgrade.
+Use the NSIS installer, or extract the entire portable ZIP to a writable folder
+and run `Slidev Studio.exe` (WebView2 required). Existing projects keep their
+pinned addon; use **File → Check for editor updates** to upgrade.
+See [current status](docs/status.md) for publication progress.
 
 To try the current source:
 
@@ -40,7 +45,7 @@ pnpm add -D "link:../slidev-addon-studio"
 To install the published addon from npm:
 
 ```bash
-pnpm add -D slidev-addon-studio@npm:@renko_1055/slidev-addon-studio@0.5.5
+pnpm add -D slidev-addon-studio@npm:@renko_1055/slidev-addon-studio@0.6.0
 ```
 
 Keep the alias `slidev-addon-studio`; installing that name without the alias
@@ -55,7 +60,7 @@ addons:
 
 Alternatively, set `"slidev": { "addons": ["slidev-addon-studio"] }` in the
 project's `package.json`. For the Windows application, project operations and
-package updates, see the [desktop guide](desktop/README.md).
+package updates, see the [Tauri desktop guide](desktop-tauri/README.md).
 
 ## Create, hand off and present
 
@@ -105,7 +110,7 @@ registration stays ordinary CSS under `public/fonts/`.
 information. To read or copy a component's `.vue` file, select the component on
 the canvas, open **Source**, then expand **View Vue source**. The desktop's native
 project menu remains available when the project's renderer cannot load. See the [usage guide](docs/usage.zh-CN.md)
-and [desktop guide](desktop/README.md) for the operating boundaries.
+and [Tauri desktop guide](desktop-tauri/README.md) for the operating boundaries.
 
 Project ZIP excludes dependencies and machine credentials. Desktop import extracts
 an archive into an empty directory, then follows the normal project-opening flow.

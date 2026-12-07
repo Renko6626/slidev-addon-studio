@@ -16,7 +16,7 @@ async function main() {
   let next = 0, origin, saved = 0
   const child = spawn(process.execPath, [
     path.join(resources, 'helper/main.cjs'), path.join(resources, 'studio-resources'),
-    userData, root, path.join(resources, 'pnpm/bin/pnpm.cjs'), '0.5.5',
+    userData, root, path.join(resources, 'pnpm/bin/pnpm.cjs'), require('../package.json').version,
   ], { stdio: ['pipe', 'pipe', 'inherit'] })
   const exited = once(child, 'exit')
   const host = connect(child.stdout, child.stdin, (method, params) => {

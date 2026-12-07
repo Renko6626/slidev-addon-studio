@@ -6,7 +6,7 @@ const load = name => require(path.join(business, name))
 const { createClientUpdates } = load('client-updates.cjs')
 // Existing business modules accept these small native adapters; all native UI
 // requests are handled by the Rust host, not an HTTP endpoint.
-function createController({ nodeExecutable, pnpm, userData, documents, resources, version = '0.5.5', runtimePack, host }) {
+function createController({ nodeExecutable, pnpm, userData, documents, resources, version, runtimePack, host }) {
   const window = { isDestroyed: () => quitting }
   const dialog = {
     showMessageBox: (_window, options) => host.request('message', options),

@@ -66,7 +66,7 @@ async function prepareResources({ node = true, resources = path.join(__dirname, 
   await fs.copyFile(path.join(desktop, 'studio-resources/playback/miniserve.exe'), path.join(studio, 'playback/miniserve.exe')).catch(error => {
     if (error.code !== 'ENOENT') throw error
   })
-  await prepare({ root, source: 'published', resources: studio, fetchImpl })
+  await prepare({ root, source: 'published', variant: 'tauri', resources: studio, fetchImpl })
   await fs.cp(path.join(__dirname, '../helper'), path.join(resources, 'helper'), { recursive: true })
   await fs.mkdir(path.join(resources, 'desktop'), { recursive: true })
   for (const file of await fs.readdir(desktop)) {

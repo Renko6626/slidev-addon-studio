@@ -46,6 +46,10 @@ it('reads one mandatory desktop changelog and keeps editor and desktop versions 
   expect(() => readDesktopRelease(root)).toThrow('desktop-0.8.0.md')
   writeFileSync(join(root, 'docs/releases/desktop-0.8.0.md'), '# Desktop 0.8.0\n\nEditor 0.5.2\n')
   expect(readDesktopRelease(root)).toEqual({ desktopVersion: '0.8.0', studioVersion: '0.5.2', notes: '# Desktop 0.8.0\n\nEditor 0.5.2\n' })
+  mkdirSync(join(root, 'desktop-tauri'))
+  writeFileSync(join(root, 'desktop-tauri/package.json'), JSON.stringify({ version: '0.9.0' }))
+  writeFileSync(join(root, 'docs/releases/desktop-0.9.0.md'), 'Tauri 0.9.0')
+  expect(readDesktopRelease(root, 'tauri')).toEqual({ desktopVersion: '0.9.0', studioVersion: '0.5.2', notes: 'Tauri 0.9.0' })
 })
 
 function nativeFixture(check: () => Promise<unknown>, responses: number[]) {

@@ -12,8 +12,8 @@ function validateInfo(info) {
   return info
 }
 
-function readDesktopRelease(root) {
-  const desktopVersion = JSON.parse(fs.readFileSync(path.join(root, 'desktop/package.json'), 'utf8')).version
+function readDesktopRelease(root, variant = 'electron') {
+  const desktopVersion = JSON.parse(fs.readFileSync(path.join(root, variant === 'tauri' ? 'desktop-tauri/package.json' : 'desktop/package.json'), 'utf8')).version
   const studioVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
   compareStudioVersions(desktopVersion, desktopVersion)
   const notes = fs.readFileSync(path.join(root, 'docs/releases', `desktop-${desktopVersion}.md`), 'utf8')

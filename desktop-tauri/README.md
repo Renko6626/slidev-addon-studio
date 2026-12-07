@@ -1,8 +1,11 @@
 # Slidev Studio — Tauri 2 desktop host
 
 This host runs the existing Studio addon and shared-runtime business modules
-without Electron. It is independently built; the existing Electron desktop
-remains available. Builds bundle the published npm 0.5.5 addon, not the working-tree addon source.
+without Electron. Starting with 0.6.0, Tauri is the primary Windows desktop
+client; the old Electron client remains available during its planned retirement.
+The shared business modules in `desktop/` are still required. Builds bundle the
+exact published npm addon version specified by the root package.json, not the
+working-tree addon source.
 
 ## Build
 
@@ -20,6 +23,11 @@ Uses `/data/sunyunbo/bin/tauri-env win`, outputs the executable, NSIS installer
 and online portable ZIP to `out/`. The portable ZIP includes its `studio/`
 resource directory: extract the entire directory before starting the exe.
 WebView2 must be present for the portable app; the installer can download it.
+The 0.6.0 build requires npm addon 0.6.0 to be published first. The asset names
+are `Slidev-Studio-Tauri-0.6.0-x64-setup.exe` and
+`Slidev-Studio-Tauri-0.6.0-win32-x64-online.zip`, matching the Tauri update checker.
+The installer measured about 30 MiB in pre-release testing, down from the
+previous Electron online ZIP of 159 MiB. See [release notes](../docs/releases/desktop-0.6.0.md).
 
 ## Development and validation
 
