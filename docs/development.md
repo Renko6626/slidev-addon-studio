@@ -187,8 +187,8 @@ updating the local Slidev cache. ZIP download stops when applying or saving fail
 Project selection and creation remain host responsibilities. The optional desktop
 bridge is declared in `client/project-host.ts`; `StudioRoot` exposes only saving
 to the main process, and the File page calls fixed project actions. `desktop/`
-contains the Windows Electron host, process runner, project operations and Forge
-ZIP configuration; see [desktop development](../desktop/README.md). A normal
+contains the Tauri 2 host, real Node helper, project operations and Windows
+NSIS/portable ZIP build configuration; see [desktop development](../desktop/README.md). A normal
 browser has no desktop bridge and retains the standalone File page.
 
 Online workbenches can supply display-only `SLIDEV_STUDIO_WORKSPACE_CONTEXT`
@@ -206,7 +206,7 @@ The native host chooses a ZIP path and runs the save bridge before building.
 The exporter owns a separate child process, leaving the editing runtime running:
 
 ```text
-<Electron Node> <project>/node_modules/@slidev/cli/bin/slidev.mjs build <entry> --base / --without-notes --download false --out <temporary>/web
+<Node executable> <project>/node_modules/@slidev/cli/bin/slidev.mjs build <entry> --base / --without-notes --download false --out <temporary>/web
 ```
 
 Its cwd is the project root and `NODE_ENV` is `production`. Output stays outside
@@ -218,8 +218,8 @@ written. Errors use the existing project log and manual retry.
 
 `desktop/playback/miniserve.json` pins the release URL and SHA-256. Desktop
 preparation reuses verified cached bytes or downloads that release, copies the
-launcher/readme/license, and includes them through the existing Forge resource
-directory. Both desktop flavors include the executable. Export only reads these
+launcher/readme/license, and includes them through the Tauri resource
+directory. Both the installer and portable ZIP include the executable. Export only reads these
 resources and never downloads a server; the addon npm package excludes desktop
 files. See the [desktop guide](../desktop/README.md#网页播放包) for playback limits.
 
@@ -300,24 +300,26 @@ checks and static builds do not publish a release or validate Windows/multiplaye
 
 ## Desktop package versions and updates
 
-The host in `desktop/` and the Studio npm package have independent X.Y.Z versions.
-`pnpm release:version studio X.Y.Z` changes the root package; use `desktop` instead
-to change only the host. Studio's `vX.Y.Z` tag publishes npm; desktop Releases use
-`desktop-vX.Y.Z` and remain manual. Neither command creates tags or publishes.
+The Tauri host in `desktop/` and the Studio npm package have independent X.Y.Z versions.
+`pnpm release:version studio X.Y.Z` synchronizes the addon and example dependency;
+`pnpm release:version desktop X.Y.Z` synchronizes the desktop manifest, Tauri config
+and Cargo crate/lock. Neither command creates tags or publishes.
 
 `pnpm desktop:dev` packs the current workspace for local development. Formal
-`pnpm release:build` and desktop `make` fetch the exact already-published Studio
-version specified in the root manifest. They do not substitute local source if
-that version is missing. `--offline` additionally collects the standard Windows
-x64 dependency store; it does not change the Studio acquisition/update protocol.
+`pnpm release:build` and `pnpm --dir desktop build:windows` fetch the exact
+already-published Studio version from the root manifest. Release build also
+archives NSIS, portable ZIP, addon and SHA256SUMS.txt in a new version directory.
+`pnpm release:publish` verifies those files and creates a stable Latest release
+using a pre-pushed `desktop-vX.Y.Z` tag; both commands accept `--dry-run`.
+Offline dependencies are a separate Runtime Pack, not another desktop build.
 
 `desktop/studio-packages.cjs` owns version/archive selection and registry access.
 `desktop/projects.cjs` owns portable project dependency changes and offline baseline
 eligibility. `desktop/studio-update.cjs` sequences a user-approved current-project
-update; the main process supplies dialogs, save, stop and reopen. pnpm retains
+update; the host supplies dialogs, save, stop and reopen. pnpm retains
 ownership of dependency storage. There is no background update service.
 
-The optional preload `studioUpdate()` capability keeps new Studio usable with old
+The optional bridge `studioUpdate()` capability keeps new Studio usable with old
 hosts and standalone browser sessions. Desktop shell version is never used as
 an installed Studio version. Package tests use local HTTP and temporary files;
 actual Windows dialogs, networking and process restart require manual acceptance.

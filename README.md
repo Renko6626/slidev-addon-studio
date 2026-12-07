@@ -19,8 +19,8 @@ Git services and a workbench are not required.
 Studio addon `0.6.0` fixes free-position selection rebinding, drag geometry,
 positioned text editing and undo/redo. See the [addon release notes](docs/releases/0.6.0.md).
 
-- **Windows x64, 0.6.0:** [Tauri 2 desktop](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.6.0) is the new primary client. The NSIS installer is approximately 30 MiB (30.2348 MiB measured), compared with the previous 159 MiB Electron online ZIP. Standard projects on the same drive share their dependencies. See the [desktop release notes](docs/releases/desktop-0.6.0.md).
-- The previous [Electron 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) remains available during the transition; Electron will be retired after 0.6.0.
+- **Windows x64, 0.6.0:** [Tauri 2 desktop](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.6.0) is the desktop client. The NSIS installer is approximately 30 MiB (30.2348 MiB measured), compared with the previous 159 MiB Electron online ZIP. Standard projects on the same drive share their dependencies. See the [desktop release notes](docs/releases/desktop-0.6.0.md).
+- The previous [Electron 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) remains available as a historical release; the Electron source and build path are retired.
 
 Use the NSIS installer, or extract the entire portable ZIP to a writable folder
 and run `Slidev Studio.exe` (WebView2 required). Existing projects keep their
@@ -60,7 +60,7 @@ addons:
 
 Alternatively, set `"slidev": { "addons": ["slidev-addon-studio"] }` in the
 project's `package.json`. For the Windows application, project operations and
-package updates, see the [Tauri desktop guide](desktop-tauri/README.md).
+package updates, see the [Tauri desktop guide](desktop/README.md).
 
 ## Create, hand off and present
 
@@ -110,7 +110,7 @@ registration stays ordinary CSS under `public/fonts/`.
 information. To read or copy a component's `.vue` file, select the component on
 the canvas, open **Source**, then expand **View Vue source**. The desktop's native
 project menu remains available when the project's renderer cannot load. See the [usage guide](docs/usage.zh-CN.md)
-and [Tauri desktop guide](desktop-tauri/README.md) for the operating boundaries.
+and [Tauri desktop guide](desktop/README.md) for the operating boundaries.
 
 Project ZIP excludes dependencies and machine credentials. Desktop import extracts
 an archive into an empty directory, then follows the normal project-opening flow.

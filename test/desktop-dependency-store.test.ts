@@ -121,7 +121,7 @@ it.skipIf(!volume)('falls back without creating a store inside the project or on
 it.skipIf(!volume)('invalidates a stale receipt when pnpm reports a missing offline package and repairs it on reopen', async () => {
   const { source, storeDir, destination, first, second } = await fixture()
   const pnpm = join(source, 'pnpm.cjs')
-  const createFixtureRuntime = (project: string) => createRuntime({ executable: process.execPath, pnpm, userData: join(project, 'user-data') })
+  const createFixtureRuntime = (project: string) => createRuntime({ nodeExecutable: process.execPath, pnpm, userData: join(project, 'user-data') })
   for (const project of [first, second]) await writeFile(join(project, 'store-location'), destination)
   await writeFile(pnpm, `
     const fs = require('node:fs')
@@ -206,7 +206,7 @@ it.skipIf(!volume)('waits for seed cleanup on stop and never launches pnpm insta
     await resume
     return copyFile(...args)
   })
-  const runtime = createRuntime({ executable: process.execPath, pnpm, userData: join(source, 'user-data') })
+  const runtime = createRuntime({ nodeExecutable: process.execPath, pnpm, userData: join(source, 'user-data') })
   const handlingInstall = runtime.install({ root: first }, { storeDir, offline: true }).catch((error: Error) => error)
   let stopped = false
   try {

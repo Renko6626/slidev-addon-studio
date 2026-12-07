@@ -39,7 +39,7 @@
     client: [document.documentElement.clientWidth, document.documentElement.clientHeight],
     screen: [screen.availWidth, screen.availHeight], dpr: devicePixelRatio,
   })), {once:true})
-  // Keep the existing Electron titlebar structure. Only the reserved caption
+  // Keep the existing titlebar structure. Only the reserved caption
   // area is overlaid; don't attach mouse handlers to the editor canvas.
   const barSelector = '.desktop-titlebar, .studio-titlebar--desktop'
   let controls

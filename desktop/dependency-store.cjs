@@ -171,7 +171,7 @@ async function seedStore(source, destination, project, manifest, signal) {
   finally { await fs.rm(temporary, { recursive: true, force: true }) }
 }
 
-// Packs and the embedded Electron layout carry the same pnpm content store.
+// Packs and the embedded resource layout carry the same pnpm content store.
 // A shared runtime imports it once; private installs can still seed the
 // project volume through selectDependencyStore.
 async function runtimePackStore(bundle) {

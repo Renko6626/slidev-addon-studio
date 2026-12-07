@@ -144,7 +144,7 @@ useObjectClipboard(context)
 // is built there and has no way to inject.
 studioContext.value = context
 onScopeDispose(() => (studioContext.value = null))
-// The desktop main process requests saving before changing projects or closing.
+// The desktop host requests saving before changing projects or closing.
 const projectBridge = { save }
 window.__studioProject = projectBridge
 onScopeDispose(() => { if (window.__studioProject === projectBridge) delete window.__studioProject })

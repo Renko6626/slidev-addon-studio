@@ -49,9 +49,8 @@
     "play": "slidev playground/slides.md --open",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "desktop:dev": "pnpm --dir desktop start",
-    "desktop:make": "node scripts/release.cjs build",
-    "desktop:make:offline": "node scripts/release.cjs build --offline",
+    "desktop:dev": "pnpm --dir desktop dev",
+    "desktop:make": "pnpm --dir desktop build:windows",
     "release:version": "node scripts/release.cjs version",
     "release:build": "node scripts/release.cjs build",
     "release:publish": "node scripts/release.cjs publish"

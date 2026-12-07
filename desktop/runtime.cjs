@@ -10,27 +10,15 @@ const { dependencyPreparation } = require('./projects.cjs')
 
 const pnpmOptions = ['--config.manage-package-manager-versions=false', '--config.package-manager-strict=false']
 
-async function nodeInvocation({ executable, nodeExecutable, userData }, platform = process.platform, inherited = process.env) {
-  const native = nodeExecutable != null
-  const binary = nodeExecutable ?? executable
-  const shim = path.join(userData, 'runtime-bin')
+function nodeInvocation(nodeExecutable, platform = process.platform, inherited = process.env) {
   const platformPath = platform === 'win32' ? path.win32 : path.posix
-  if (native && (typeof binary !== 'string' || !platformPath.isAbsolute(binary)))
+  if (typeof nodeExecutable !== 'string' || !platformPath.isAbsolute(nodeExecutable))
     throw new Error('nodeExecutable 必须是 Node.js 可执行文件的绝对路径。')
-  const directory = native ? platformPath.dirname(binary) : shim
-  if (!native) {
-    await fsp.mkdir(shim, { recursive: true })
-    if (platform === 'win32')
-      await fsp.writeFile(path.join(shim, 'node.cmd'), `@echo off\r\nset "ELECTRON_RUN_AS_NODE=1"\r\n"${binary.replaceAll('%', '%%')}" %*\r\n`)
-    else {
-      const quoted = `'${binary.replaceAll("'", "'\\''")}'`
-      await fsp.writeFile(path.join(shim, 'node'), `#!/bin/sh\nexport ELECTRON_RUN_AS_NODE=1\nexec ${quoted} "$@"\n`, { mode: 0o755 })
-    }
-  }
+  const directory = platformPath.dirname(nodeExecutable)
   const inheritedPath = inherited.PATH ?? Object.entries(inherited).find(([key]) => key.toLowerCase() === 'path')?.[1] ?? ''
   const env = { ...inherited }
   for (const key of Object.keys(env)) {
-    if (['path', 'electron_run_as_node', 'npm_node_execpath', 'node', 'node_env', 'corepack_enable_download_prompt', 'no_color'].includes(key.toLowerCase())) delete env[key]
+    if (['path', 'npm_node_execpath', 'node', 'node_env', 'corepack_enable_download_prompt', 'no_color'].includes(key.toLowerCase())) delete env[key]
   }
   const delimiter = platform === 'win32' ? ';' : ':'
   const normalize = value => {
@@ -38,25 +26,19 @@ async function nodeInvocation({ executable, nodeExecutable, userData }, platform
     return platform === 'win32' ? normalized.toLowerCase() : normalized
   }
   const seen = new Set([normalize(directory)])
-  if (native) seen.add(normalize(shim))
   const additional = inheritedPath.split(delimiter).filter(part => {
     if (!part || seen.has(normalize(part))) return false
     seen.add(normalize(part))
     return true
   })
   return {
-    executable: binary,
+    executable: nodeExecutable,
     env: {
       ...env, PATH: [directory, ...additional].join(delimiter),
-      ...(native ? {} : { ELECTRON_RUN_AS_NODE: '1' }),
-      npm_node_execpath: binary, NODE: binary,
+      npm_node_execpath: nodeExecutable, NODE: nodeExecutable,
       NODE_ENV: 'development', COREPACK_ENABLE_DOWNLOAD_PROMPT: '0', NO_COLOR: '1',
     },
   }
-}
-
-async function nodeEnvironment(executable, userData, platform = process.platform, inherited = process.env, nodeExecutable) {
-  return (await nodeInvocation({ executable, nodeExecutable, userData }, platform, inherited)).env
 }
 
 async function freePort() {
@@ -67,8 +49,7 @@ async function freePort() {
   return port
 }
 
-function createRuntime({ executable, nodeExecutable, pnpm, userData, onStatus = () => {} }) {
-  const node = { executable, nodeExecutable, userData }
+function createRuntime({ nodeExecutable, pnpm, userData, onStatus = () => {} }) {
   let child = null
   let exit = Promise.resolve()
   let installation
@@ -90,7 +71,7 @@ function createRuntime({ executable, nodeExecutable, pnpm, userData, onStatus = 
 
   async function launch(args, root, onLine, invocation, signal, installing = false) {
     await prepareLog()
-    const { executable, env } = invocation ?? await nodeInvocation(node)
+    const { executable, env } = invocation ?? nodeInvocation(nodeExecutable)
     signal?.throwIfAborted()
     // The store selection can take time. Recheck immediately before pnpm
     // starts so a newly linked module directory cannot become its write target.
@@ -153,7 +134,7 @@ function createRuntime({ executable, nodeExecutable, pnpm, userData, onStatus = 
 
   async function installDependencies(project, { changed = false, importLock = false, storeDir, offline = false, automatic = false }, signal, invocation, detached = false) {
     const existingModules = await privateModules(project, signal, detached)
-    invocation ??= await nodeInvocation(node)
+    invocation ??= nodeInvocation(nodeExecutable)
     signal.throwIfAborted()
     let storeArgs = []
     let marker
@@ -215,7 +196,7 @@ function createRuntime({ executable, nodeExecutable, pnpm, userData, onStatus = 
     return trackInstallation(signal => installDependencies(project, options, signal))
   }
 
-  /** Resolve the actual runtime, not the Electron host process or PATH. A
+  /** Resolve the actual runtime, not PATH. A
    * failed or cancelled probe is retried on the next project open. */
   function getToolchain(project, invocation, signal) {
     if (!toolchainPromise) {
@@ -264,7 +245,7 @@ function createRuntime({ executable, nodeExecutable, pnpm, userData, onStatus = 
       // an earlier Studio operation since inspectProject first read it.
       await refreshManifest(project)
       signal.throwIfAborted()
-      const invocation = await nodeInvocation(node)
+      const invocation = nodeInvocation(nodeExecutable)
       let fallbackReported = false
       const reportFallback = detail => {
         if (fallbackReported) return
@@ -376,4 +357,4 @@ function createRuntime({ executable, nodeExecutable, pnpm, userData, onStatus = 
   return { install, prepare, start, stop, get logPath() { return logPath } }
 }
 
-module.exports = { nodeInvocation, nodeEnvironment, createRuntime }
+module.exports = { nodeInvocation, createRuntime }

@@ -1,16 +1,15 @@
 import { createRequire } from 'node:module'
 import { mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { dirname, join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
-const { nodeInvocation, nodeEnvironment, createRuntime } = require('../desktop/runtime.cjs')
+const { nodeInvocation, createRuntime } = require('../desktop/runtime.cjs')
 const { attachView } = require('../desktop/runtime-view.cjs')
 const roots: string[] = []
 const runtimes: ReturnType<typeof createRuntime>[] = []
 afterEach(async () => {
-  vi.unstubAllEnvs()
   await Promise.all(runtimes.splice(0).map(runtime => runtime.stop()))
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })))
 })
@@ -25,7 +24,7 @@ const port = Number(process.argv[process.argv.indexOf('--port') + 1])
 http.createServer((_req, res) => setTimeout(() => {
   res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<html>Ready</html>')
 }, 1300)).listen(port, '127.0.0.1')`)
-  const runtime = createRuntime({ executable: process.execPath, pnpm: '', userData: join(root, 'data') })
+  const runtime = createRuntime({ nodeExecutable: process.execPath, pnpm: '', userData: join(root, 'data') })
   runtimes.push(runtime)
   let timer: ReturnType<typeof setTimeout>
   try {
@@ -41,7 +40,7 @@ http.createServer((_req, res) => setTimeout(() => {
 it('reports editor process errors immediately instead of waiting for startup timeout', async () => {
   const root = await mkdtemp(join(tmpdir(), 'studio-failed-start-'))
   roots.push(root)
-  const runtime = createRuntime({ executable: join(root, 'missing-node'), pnpm: '', userData: join(root, 'data') })
+  const runtime = createRuntime({ nodeExecutable: join(root, 'missing-node'), pnpm: '', userData: join(root, 'data') })
   runtimes.push(runtime)
   let timer: ReturnType<typeof setTimeout>
   try {
@@ -51,18 +50,6 @@ it('reports editor process errors immediately instead of waiting for startup tim
     ])).rejects.toThrow('ENOENT')
   }
   finally { clearTimeout(timer!) }
-})
-
-it('creates a Windows node command bridge to the application exe without shipping another runtime', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'studio-node-bridge-'))
-  roots.push(root)
-  const executable = 'C:\\Program Files\\Studio\\Studio.exe'
-  const env = await nodeEnvironment(executable, root, 'win32', { PATH: 'C:\\Windows\\System32', SystemRoot: 'C:\\Windows' })
-  const bridge = await readFile(join(root, 'runtime-bin/node.cmd'), 'utf8')
-  expect(bridge).toContain('"C:\\Program Files\\Studio\\Studio.exe" %*')
-  expect(env.ELECTRON_RUN_AS_NODE).toBe('1')
-  expect(env.PATH).toBe(join(root, 'runtime-bin') + ';C:\\Windows\\System32')
-  expect(env.SystemRoot).toBe('C:\\Windows')
 })
 
 it('reports complete dependency output lines while retaining stdout and stderr in the project log', async () => {
@@ -76,7 +63,7 @@ setTimeout(() => {
   process.stderr.write('Preparing packages\\n');
 }, 20)`)
   const updates: { message: string, detail?: string }[] = []
-  const runtime = createRuntime({ executable: process.execPath, pnpm, userData: join(root, 'data'), onStatus: (update: any) => updates.push(update) })
+  const runtime = createRuntime({ nodeExecutable: process.execPath, pnpm, userData: join(root, 'data'), onStatus: (update: any) => updates.push(update) })
   await runtime.install({ root: project })
   expect(updates.some(update => update.detail === '已解析 12 个包，复用 3，下载 5，安装 2')).toBe(true)
   expect(updates.some(update => update.detail === 'Preparing packages')).toBe(true)
@@ -92,7 +79,7 @@ it('keeps the offline lock and scripts disabled while letting pnpm share same-vo
   await mkdir(project)
   await mkdir(storeDir)
   await writeFile(pnpm, 'console.log(JSON.stringify(process.argv.slice(2)))')
-  const runtime = createRuntime({ executable: process.execPath, pnpm, userData: join(root, 'data') })
+  const runtime = createRuntime({ nodeExecutable: process.execPath, pnpm, userData: join(root, 'data') })
   await runtime.install({ root: project }, { storeDir, offline: true })
   const log = await readFile(runtime.logPath, 'utf8')
   expect(log).toContain('"install","--offline","--frozen-lockfile","--ignore-scripts"')
@@ -102,19 +89,15 @@ it('keeps the offline lock and scripts disabled while letting pnpm share same-vo
 })
 
 
-it('uses an explicit Windows Node directory and removes inherited Electron and stale shim environment', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'studio-native-node-env-'))
-  roots.push(root)
-  const nodeExecutable = 'C:\\Program Files\\Node.js\\node.exe'
-  const invocation = await nodeInvocation({ nodeExecutable, executable: 'C:\\Studio\\Studio.exe', userData: root }, 'win32', {
-    Path: `C:\\Program Files\\Node.js;${join(root, 'runtime-bin')};C:\\Windows\\System32`,
-    electron_run_as_node: '1',
-    Npm_Node_ExecPath: 'C:\\Studio\\Studio.exe',
+it('uses the explicit Windows Node directory and normalizes inherited Node environment', () => {
+  const nodeExecutable = String.raw`C:\Program Files\Node.js\node.exe`
+  const invocation = nodeInvocation(nodeExecutable, 'win32', {
+    Path: String.raw`C:\Program Files\Node.js;C:\Windows\System32`,
+    Npm_Node_ExecPath: String.raw`C:\old\node.exe`,
   })
   expect(invocation.executable).toBe(nodeExecutable)
-  expect(invocation.env).toMatchObject({ PATH: 'C:\\Program Files\\Node.js;C:\\Windows\\System32', NODE: nodeExecutable, npm_node_execpath: nodeExecutable })
-  expect(Object.keys(invocation.env).map(key => key.toLowerCase())).not.toContain('electron_run_as_node')
-  await expect(readFile(join(root, 'runtime-bin/node.cmd'))).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(invocation.env).toMatchObject({ PATH: String.raw`C:\Program Files\Node.js;C:\Windows\System32`, NODE: nodeExecutable, npm_node_execpath: nodeExecutable })
+  expect(() => nodeInvocation('node', 'win32')).toThrow('绝对路径')
 })
 
 it('runs the real Node executable for dependency installation and editor startup, without a shim', async () => {
@@ -124,20 +107,17 @@ it('runs the real Node executable for dependency installation and editor startup
   const bin = join(project, 'node_modules/@slidev/cli/bin')
   await mkdir(bin, { recursive: true })
   await writeFile(pnpm, `const { execFileSync } = require('node:child_process')
-const result = { binary: process.execPath, electron: process.env.ELECTRON_RUN_AS_NODE || null, node: process.env.NODE, npm: process.env.npm_node_execpath, nested: execFileSync('node', ['-p', 'process.execPath'], {encoding:'utf8'}).trim(), firstPath: process.env.PATH.split(require('node:path').delimiter)[0] }
+const result = { binary: process.execPath, node: process.env.NODE, npm: process.env.npm_node_execpath, nested: execFileSync('node', ['-p', 'process.execPath'], {encoding:'utf8'}).trim(), firstPath: process.env.PATH.split(require('node:path').delimiter)[0] }
 console.log('native-invocation:' + JSON.stringify(result))`)
   await writeFile(join(bin, 'slidev.mjs'), `import http from 'node:http'
 const port = Number(process.argv[process.argv.indexOf('--port') + 1])
-if (process.env.ELECTRON_RUN_AS_NODE) throw Error('inherited Electron mode')
 http.createServer((_req,res) => { res.writeHead(200, {'Content-Type':'text/html'}); res.end('<html>Native Node</html>') }).listen(port,'127.0.0.1')`)
-  vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
-  vi.stubEnv('PATH', [join(userData, 'runtime-bin'), process.env.PATH].join(delimiter))
-  const runtime = createRuntime({ executable: join(root, 'missing-electron'), nodeExecutable: process.execPath, pnpm, userData })
+  const runtime = createRuntime({ nodeExecutable: process.execPath, pnpm, userData })
   runtimes.push(runtime)
   await runtime.install({ root: project })
   const log = await readFile(runtime.logPath, 'utf8')
   const detail = JSON.parse(log.match(/native-invocation:(.*)/)![1])
-  expect(detail).toEqual({ binary: process.execPath, electron: null, node: process.execPath, npm: process.execPath, nested: process.execPath, firstPath: dirname(process.execPath) })
+  expect(detail).toEqual({ binary: process.execPath, node: process.execPath, npm: process.execPath, nested: process.execPath, firstPath: dirname(process.execPath) })
   const origin = await runtime.start({ root: project, entry: join(project, 'slides.md') })
   expect(await fetch(origin).then(response => response.text())).toBe('<html>Native Node</html>')
   await expect(readFile(join(userData, 'runtime-bin/node'))).rejects.toMatchObject({ code: 'ENOENT' })
@@ -196,7 +176,7 @@ const args = process.argv.slice(2)
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n')
 if (args.includes('--version')) console.log('10.33.0')
 else console.log('prepared private dependencies')`)
-  const runtime = createRuntime({ executable: join(root, 'missing-electron'), nodeExecutable: process.execPath, pnpm, userData: join(root, 'data') })
+  const runtime = createRuntime({ nodeExecutable: process.execPath, pnpm, userData: join(root, 'data') })
   runtimes.push(runtime)
   const selected = { root: project, entry, manifest: {} }
   expect(await runtime.prepare(selected, resources)).toEqual({ mode: 'private', installed: true })

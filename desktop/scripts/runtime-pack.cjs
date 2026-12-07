@@ -1,4 +1,4 @@
-// Export the dependency resources independently of Electron/Node executables.
+// Export the dependency resources independently of desktop executables.
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { readBundledStudio } = require('../studio-packages.cjs')

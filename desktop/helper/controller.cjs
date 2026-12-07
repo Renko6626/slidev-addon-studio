@@ -1,7 +1,7 @@
 const path = require('node:path')
 const fsSync = require('node:fs')
 const business = fsSync.existsSync(path.join(__dirname, '../desktop/projects.cjs'))
-  ? path.join(__dirname, '../desktop') : path.join(__dirname, '../../desktop')
+  ? path.join(__dirname, '../desktop') : path.join(__dirname, '..')
 const load = name => require(path.join(business, name))
 const { createClientUpdates } = load('client-updates.cjs')
 // Existing business modules accept these small native adapters; all native UI
@@ -32,7 +32,7 @@ function createController({ nodeExecutable, pnpm, userData, documents, resources
   let quitting = false
   let lastStatus = { message: '', logPath: '' }
   const packages = createStudioPackageSource({ resources, userData })
-  const clientUpdates = createClientUpdates({ resources, currentVersion: version, dialog, shell, getWindow: () => window, variant: 'tauri' })
+  const clientUpdates = createClientUpdates({ resources, currentVersion: version, dialog, shell, getWindow: () => window })
   function reportStatus(status) {
     lastStatus = { ...status, working }
     if (!quitting) host.notify('status', lastStatus)

@@ -9,7 +9,7 @@ const roots: string[] = []
 afterEach(() => roots.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })))
 function release(version: string, changes = {}) {
   return { tag_name: `desktop-v${version}`, draft: false, prerelease: false, body: `Notes ${version}`,
-    assets: [{ name: `Slidev-Studio-${version}-win32-x64-online.zip`, state: 'uploaded' }], ...changes }
+    assets: [{ name: `Slidev-Studio-Tauri-${version}-win32-x64-online.zip`, state: 'uploaded' }], ...changes }
 }
 
 it('selects the highest numeric stable desktop version with its matching portable ZIP', async () => {
@@ -46,10 +46,7 @@ it('reads one mandatory desktop changelog and keeps editor and desktop versions 
   expect(() => readDesktopRelease(root)).toThrow('desktop-0.8.0.md')
   writeFileSync(join(root, 'docs/releases/desktop-0.8.0.md'), '# Desktop 0.8.0\n\nEditor 0.5.2\n')
   expect(readDesktopRelease(root)).toEqual({ desktopVersion: '0.8.0', studioVersion: '0.5.2', notes: '# Desktop 0.8.0\n\nEditor 0.5.2\n' })
-  mkdirSync(join(root, 'desktop-tauri'))
-  writeFileSync(join(root, 'desktop-tauri/package.json'), JSON.stringify({ version: '0.9.0' }))
-  writeFileSync(join(root, 'docs/releases/desktop-0.9.0.md'), 'Tauri 0.9.0')
-  expect(readDesktopRelease(root, 'tauri')).toEqual({ desktopVersion: '0.9.0', studioVersion: '0.5.2', notes: 'Tauri 0.9.0' })
+
 })
 
 function nativeFixture(check: () => Promise<unknown>, responses: number[]) {
@@ -100,8 +97,8 @@ it('selects the newest Tauri release, prefers its installer and falls back to ZI
   }
   const installer = asset('0.6.0', 'x64-setup.exe')
   const zip = asset('0.6.0', 'win32-x64-online.zip')
-  const check = (assets: unknown[]) => checkDesktopRelease({ variant: 'tauri', fetchImpl: async () =>
-    new Response(JSON.stringify([release('0.8.0'), release('0.6.0', { assets }), release('0.7.0', { prerelease: true })])) })
+  const check = (assets: unknown[]) => checkDesktopRelease({ fetchImpl: async () =>
+    new Response(JSON.stringify([release('0.8.0', { assets: [{ name: 'Slidev-Studio-0.8.0-win32-x64-online.zip', state: 'uploaded' }] }), release('0.6.0', { assets }), release('0.7.0', { prerelease: true })])) })
   expect(await check([zip, installer])).toMatchObject({ version: '0.6.0', download: { kind: 'installer', url: installer.browser_download_url, size: installer.size } })
   expect(await check([zip, { ...installer, browser_download_url: 'https://example.com/file' }])).toMatchObject({ download: { kind: 'zip', url: zip.browser_download_url } })
   expect(await check([asset('0.6.0', 'x64-setup.exe', false)])).toEqual({ version: '0.6.0', notes: 'Notes 0.6.0', url: `${base}/tag/desktop-v0.6.0` })

@@ -6,9 +6,9 @@ import { runInNewContext } from 'node:vm'
 import { createHash } from 'node:crypto'
 
 const require = createRequire(import.meta.url)
-const { connect } = require('../desktop-tauri/helper/protocol.cjs')
-const { verifyChecksum } = require('../desktop-tauri/scripts/prepare.cjs')
-const bridge = readFileSync(new URL('../desktop-tauri/bridge/studio-desktop.js', import.meta.url), 'utf8')
+const { connect } = require('../desktop/helper/protocol.cjs')
+const { verifyChecksum } = require('../desktop/scripts/prepare.cjs')
+const bridge = readFileSync(new URL('../desktop/bridge/studio-desktop.js', import.meta.url), 'utf8')
   .replace('__STUDIO_ORIGIN__', '"http://127.0.0.1:53001"')
 
 describe('Tauri Helper protocol', () => {
@@ -79,32 +79,28 @@ describe('Tauri resource preparation', () => {
 
 it('keeps both client update buttons disabled during the same pending check', async () => {
   const { JSDOM } = require('jsdom')
-  for (const [html, script] of [
-    ['../desktop-tauri/ui/index.html', '../desktop-tauri/ui/welcome.js'],
-    ['../desktop/welcome.html', '../desktop/welcome.js'],
-  ]) {
-    const dom = new JSDOM(readFileSync(new URL(html, import.meta.url), 'utf8'), { runScripts: 'outside-only' })
-    let finish!: (result: unknown) => void
-    let status!: (update: unknown) => void
-    dom.window.studioDesktop = {
-      perform: () => new Promise(resolve => { finish = resolve }),
-      onStatus: (callback: typeof status) => { status = callback },
-    }
-    dom.window.eval(readFileSync(new URL(script, import.meta.url), 'utf8'))
-    const check = dom.window.document.querySelector('[data-action="clientUpdate"]')
-    const info = dom.window.document.querySelector('[data-action="clientInfo"]')
-    check.click()
-    expect(check.disabled).toBe(true)
-    expect(info.disabled).toBe(true)
-    expect(check.textContent).toContain('正在检查')
-    status({ message: '准备工程', working: true })
-    expect(check.disabled).toBe(true)
-    expect(info.disabled).toBe(true)
-    finish({ ok: true })
-    await new Promise(resolve => setTimeout(resolve, 0))
-    expect(check.disabled).toBe(false)
-    expect(info.disabled).toBe(false)
-    expect(check.textContent).toContain('检查客户端更新')
-    dom.window.close()
+  const html = '../desktop/ui/index.html', script = '../desktop/ui/welcome.js'
+  const dom = new JSDOM(readFileSync(new URL(html, import.meta.url), 'utf8'), { runScripts: 'outside-only' })
+  let finish!: (result: unknown) => void
+  let status!: (update: unknown) => void
+  dom.window.studioDesktop = {
+    perform: () => new Promise(resolve => { finish = resolve }),
+    onStatus: (callback: typeof status) => { status = callback },
   }
+  dom.window.eval(readFileSync(new URL(script, import.meta.url), 'utf8'))
+  const check = dom.window.document.querySelector('[data-action="clientUpdate"]')
+  const info = dom.window.document.querySelector('[data-action="clientInfo"]')
+  check.click()
+  expect(check.disabled).toBe(true)
+  expect(info.disabled).toBe(true)
+  expect(check.textContent).toContain('正在检查')
+  status({ message: '准备工程', working: true })
+  expect(check.disabled).toBe(true)
+  expect(info.disabled).toBe(true)
+  finish({ ok: true })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(check.disabled).toBe(false)
+  expect(info.disabled).toBe(false)
+  expect(check.textContent).toContain('检查客户端更新')
+  dom.window.close()
 })

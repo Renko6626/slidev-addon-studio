@@ -1,5 +1,2 @@
 packages:
   - .
-nodeLinker: hoisted
-allowBuilds:
-  electron: true

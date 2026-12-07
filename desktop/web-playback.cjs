@@ -19,7 +19,7 @@ async function runWebPlaybackExport({ chooseDestination, save, build }) {
 }
 
 /** Owns one export process; never touches the runtime's editing server. */
-function createWebPlaybackExporter({ executable, nodeExecutable, userData, playbackAsset }) {
+function createWebPlaybackExporter({ nodeExecutable, userData, playbackAsset }) {
   let active = null
 
   async function exportWeb(project, destination, resources, logPath) {
@@ -34,7 +34,7 @@ function createWebPlaybackExporter({ executable, nodeExecutable, userData, playb
       const web = path.join(temporary, 'web')
       const cli = path.join(project.root, 'node_modules/@slidev/cli/bin/slidev.mjs')
       const args = [cli, 'build', project.entry, '--base', '/', '--without-notes', '--download', 'false', '--out', web]
-      const invocation = await nodeInvocation({ executable, nodeExecutable, userData })
+      const invocation = nodeInvocation(nodeExecutable)
       const env = { ...invocation.env, NODE_ENV: 'production' }
       const logFile = logPath || path.join(userData, 'logs/current-project.log')
       await fs.mkdir(path.dirname(logFile), { recursive: true })

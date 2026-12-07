@@ -97,7 +97,7 @@ it('prepares the precise published artifact and its descriptor without repacking
 
 it('prepares a checked playback binary and reuses it without downloading during later preparation', async () => {
   const { resources } = await fixture()
-  const { preparePlayback, readPlayback } = createRequire(import.meta.url)('../desktop/scripts/prepare-playback.cjs')
+  const { preparePlayback, readPlayback } = createRequire(import.meta.url)('../desktop/scripts/prepare.cjs')
   const asset = playbackAsset(await registry(Buffer.from('unused')))
   await preparePlayback({ resources, asset })
   const files = await readPlayback(resources, asset)
@@ -112,7 +112,7 @@ it('prepares a checked playback binary and reuses it without downloading during 
 
 it('does not install an incorrectly checked playback download', async () => {
   const { resources } = await fixture()
-  const { preparePlayback } = createRequire(import.meta.url)('../desktop/scripts/prepare-playback.cjs')
+  const { preparePlayback } = createRequire(import.meta.url)('../desktop/scripts/prepare.cjs')
   const asset = { ...playbackAsset(await registry(Buffer.from('unused'))), sha256: '0'.repeat(64) }
   await expect(preparePlayback({ resources, asset })).rejects.toThrow('校验')
   await expect(readFile(join(resources, 'playback/miniserve.exe'))).rejects.toMatchObject({ code: 'ENOENT' })

@@ -3,20 +3,19 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import JSZip from 'jszip'
 
 const { createWebPlaybackExporter, runWebPlaybackExport } = createRequire(import.meta.url)('../desktop/web-playback.cjs')
-const { preparePlayback } = createRequire(import.meta.url)('../desktop/scripts/prepare-playback.cjs')
+const { preparePlayback } = createRequire(import.meta.url)('../desktop/scripts/prepare.cjs')
 const roots: string[] = []
 const exporters: { stop(): Promise<void> }[] = []
 afterEach(async () => {
-  vi.unstubAllEnvs()
   await Promise.all(exporters.splice(0).map(exporter => exporter.stop()))
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })))
 })
 
-async function fixture(extra = '', native = false) {
+async function fixture(extra = '') {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-playback-')))
   roots.push(root)
   const projectRoot = join(root, '我的工程'), entry = join(projectRoot, 'pages/talk.md')
@@ -45,8 +44,7 @@ console.log('Built presentation')
   await preparePlayback({ resources, asset, fetchImpl: async () => ({ ok: true, arrayBuffer: async () => bytes }) })
   const userData = join(root, 'data')
   const exporter = createWebPlaybackExporter({
-    executable: native ? join(root, 'missing-electron') : process.execPath,
-    ...(native ? { nodeExecutable: process.execPath } : {}),
+    nodeExecutable: process.execPath,
     userData, playbackAsset: asset,
   })
   exporters.push(exporter)
@@ -110,9 +108,8 @@ it('stops the independent build process without producing a ZIP', async () => {
 })
 
 
-it('builds with the same real Node invocation as the editor, without Electron mode', async () => {
-  vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
-  const f = await fixture("if (process.env.ELECTRON_RUN_AS_NODE || process.env.NODE !== process.execPath) throw Error('wrong Node environment')", true)
+it('builds with the same real Node invocation as the editor, with the bundled Node environment', async () => {
+  const f = await fixture("if (process.env.NODE !== process.execPath) throw Error('wrong Node environment')")
   await f.exporter.export(f.project, f.destination, f.resources, join(f.userData, 'build.log'))
   const zip = await JSZip.loadAsync(await readFile(f.destination))
   expect(await zip.file('web/index.html')!.async('string')).toBe('# Initial')

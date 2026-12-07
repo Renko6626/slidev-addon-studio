@@ -81,8 +81,7 @@ impl Helper {
             .arg(runtime_pack.as_deref().unwrap_or(Path::new("")))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(stderr)
-            .env_remove("ELECTRON_RUN_AS_NODE");
+            .stderr(stderr);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

@@ -12,8 +12,8 @@ function validateInfo(info) {
   return info
 }
 
-function readDesktopRelease(root, variant = 'electron') {
-  const desktopVersion = JSON.parse(fs.readFileSync(path.join(root, variant === 'tauri' ? 'desktop-tauri/package.json' : 'desktop/package.json'), 'utf8')).version
+function readDesktopRelease(root) {
+  const desktopVersion = JSON.parse(fs.readFileSync(path.join(root, 'desktop/package.json'), 'utf8')).version
   const studioVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
   compareStudioVersions(desktopVersion, desktopVersion)
   const notes = fs.readFileSync(path.join(root, 'docs/releases', `desktop-${desktopVersion}.md`), 'utf8')
@@ -24,7 +24,7 @@ function readBundledDesktopRelease(resources) {
   return validateInfo(JSON.parse(fs.readFileSync(path.join(resources, 'desktop-release.json'), 'utf8')))
 }
 
-async function checkDesktopRelease({ fetchImpl = globalThis.fetch, timeoutMs = 15000, variant = 'electron' } = {}) {
+async function checkDesktopRelease({ fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
   const signal = AbortSignal.timeout(timeoutMs)
   let selected = null
   let page = 1
@@ -42,9 +42,9 @@ async function checkDesktopRelease({ fetchImpl = globalThis.fetch, timeoutMs = 1
     for (const release of releases) {
       const version = release.tag_name?.match(/^desktop-v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/)?.[1]
       if (!version || release.draft || release.prerelease) continue
-      const prefix = variant === 'tauri' ? 'Slidev-Studio-Tauri' : 'Slidev-Studio'
+      const prefix = 'Slidev-Studio-Tauri'
       const names = [
-        ...(variant === 'tauri' ? [[`${prefix}-${version}-x64-setup.exe`, 'installer']] : []),
+        [`${prefix}-${version}-x64-setup.exe`, 'installer'],
         [`${prefix}-${version}-win32-x64-online.zip`, 'zip'],
       ]
       const matches = names.flatMap(([name, kind]) => {

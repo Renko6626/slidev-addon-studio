@@ -94,9 +94,9 @@
   remains subject to preview testing; the current source and Windows preview have separate delivery records; new
   media behavior still requires acceptance on Windows. See [desktop validation](../desktop/README.md).
 - Updated desktop hosts provide explicit Studio package updates. Opening an existing
-  project preserves its version; the Electron shell is updated separately. Full
-  packages include the standard dependency cache, which may not include dependencies
-  introduced by a newer Studio. Windows update behavior still needs acceptance.
+  project preserves its version; the Tauri shell is updated separately. An optional
+  independent Runtime Pack can seed standard dependencies; new dependencies may
+  need a network download. Windows update behavior still needs acceptance.
 - Project ZIP is a source transfer format, not an offline runtime. Dependencies
   and external assets are not embedded, and local `link:` dependencies are not
   rewritten. Source symlinks and imported Markdown outside the project must be

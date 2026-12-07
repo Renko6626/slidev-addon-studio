@@ -1,28 +1,19 @@
 {
   "name": "slidev-studio-desktop",
-  "productName": "Slidev Studio",
-  "version": "0.5.5",
-  "description": "Local Slidev project editor",
   "private": true,
-  "license": "MIT",
-  "author": "Renko",
-  "main": "main.cjs",
-  "packageManager": "pnpm@11.20.0",
+  "version": "0.6.0",
   "scripts": {
-    "start": "node scripts/prepare.cjs && electron-forge start",
-    "make": "node scripts/prepare.cjs --published && electron-forge make --platform=win32 --arch=x64",
-    "make:offline": "node scripts/prepare.cjs --published --offline && electron-forge make --platform=win32 --arch=x64"
-  },
-  "config": {
-    "forge": "./forge.config.cjs"
-  },
-  "dependencies": {
-    "jszip": "3.10.1"
+    "tauri": "tauri",
+    "prepare:windows": "node scripts/prepare.cjs",
+    "build:windows": "node scripts/build.cjs",
+    "dev": "node scripts/prepare.cjs --dev && PKG_CONFIG=/usr/bin/pkg-config tauri-env vnc pnpm tauri dev --no-dev-server"
   },
   "devDependencies": {
-    "@electron-forge/cli": "8.0.1",
-    "@electron-forge/maker-zip": "8.0.1",
-    "electron": "45.3.2",
+    "@tauri-apps/cli": "2.11.2",
     "pnpm": "10.33.0"
+  },
+  "packageManager": "pnpm@11.20.0",
+  "dependencies": {
+    "jszip": "3.10.1"
   }
 }

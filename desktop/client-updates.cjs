@@ -1,7 +1,7 @@
 const { RELEASES_URL, readBundledDesktopRelease, checkDesktopRelease } = require('./client-release.cjs')
 const { compareStudioVersions } = require('./studio-packages.cjs')
 
-function createClientUpdates({ resources, currentVersion, dialog, shell, getWindow, variant = 'electron', check = () => checkDesktopRelease({ variant }) }) {
+function createClientUpdates({ resources, currentVersion, dialog, shell, getWindow, check = checkDesktopRelease }) {
   const owner = () => { const window = getWindow(); return window && !window.isDestroyed() ? window : null }
 
   async function checkUpdate() {

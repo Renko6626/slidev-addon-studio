@@ -7,42 +7,74 @@ const { readDesktopRelease } = require('../desktop/client-release.cjs')
 const root = path.resolve(__dirname, '..')
 const repository = 'Renko6626/slidev-addon-studio'
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'))
+const writeJson = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n')
 const sha256 = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 
 function validateVersion(version) {
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version ?? ''))
-    throw new Error('版本号必须使用 X.Y.Z，例如 0.5.0；online/offline 写在文件名中。')
+    throw new Error('版本号必须使用 X.Y.Z，例如 0.6.0。')
 }
 
 function setVersion(projectRoot, target, version) {
   if (!['studio', 'desktop'].includes(target)) throw new Error('请选择 studio 或 desktop 版本。')
   validateVersion(version)
   const file = path.join(projectRoot, target === 'studio' ? 'package.json' : 'desktop/package.json')
-  fs.writeFileSync(file, JSON.stringify({ ...readJson(file), version }, null, 2) + '\n')
+  if (target === 'studio') {
+    const examplePath = path.join(projectRoot, 'examples/human-agent/package.json')
+    const example = readJson(examplePath)
+    example.devDependencies['slidev-addon-studio'] = `npm:@renko_1055/slidev-addon-studio@${version}`
+    writeJson(examplePath, example)
+  }
+  else {
+    const tauri = path.join(projectRoot, 'desktop/src-tauri')
+    const config = path.join(tauri, 'tauri.conf.json')
+    writeJson(config, { ...readJson(config), version })
+    for (const [name, pattern] of [['Cargo.toml', /^(version = ")[^"]+(")$/m], ['Cargo.lock', /(name = "slidev-studio"\nversion = ")[^"]+(")/]]) {
+      const file = path.join(tauri, name)
+      const source = fs.readFileSync(file, 'utf8')
+      if (!pattern.test(source)) throw new Error(`无法读取 ${name} 中的客户端版本。`)
+      fs.writeFileSync(file, source.replace(pattern, (_, before, after) => before + version + after))
+    }
+  }
+  writeJson(file, { ...readJson(file), version })
 }
 
-function releaseInfo(projectRoot, offline = false) {
+function releaseInfo(projectRoot) {
   const studioVersion = readJson(path.join(projectRoot, 'package.json')).version
   const desktopVersion = readJson(path.join(projectRoot, 'desktop/package.json')).version
   validateVersion(studioVersion)
   validateVersion(desktopVersion)
-  const mode = offline ? 'offline' : 'online'
   const directory = path.resolve(projectRoot, '../release/studio', desktopVersion)
+  const installerName = `Slidev-Studio-Tauri-${desktopVersion}-x64-setup.exe`
+  const zipName = `Slidev-Studio-Tauri-${desktopVersion}-win32-x64-online.zip`
   return {
-    projectRoot, studioVersion, desktopVersion, mode, directory,
-    sourceZip: path.join(projectRoot, 'desktop/out/make/zip/win32/x64', `Slidev Studio-win32-x64-${desktopVersion}.zip`),
-    sourceAddon: path.join(projectRoot, 'desktop/studio-resources/slidev-addon-studio.tgz'),
-    zip: path.join(directory, `Slidev-Studio-${desktopVersion}-win32-x64-${mode}.zip`),
+    projectRoot, studioVersion, desktopVersion, directory,
+    sourceInstaller: path.join(projectRoot, 'desktop/out', installerName),
+    sourceZip: path.join(projectRoot, 'desktop/out', zipName),
+    sourceAddon: path.join(projectRoot, 'desktop/resources/studio-resources/slidev-addon-studio.tgz'),
+    installer: path.join(directory, installerName),
+    zip: path.join(directory, zipName),
     addon: path.join(directory, `slidev-addon-studio-${studioVersion}.tgz`),
-    checksums: path.join(directory, `SHA256SUMS-${mode}.txt`),
+    checksums: path.join(directory, 'SHA256SUMS.txt'),
   }
 }
 
+const artifacts = info => [info.installer, info.zip, info.addon]
+const checksumText = info => artifacts(info).map(file => `${sha256(file)}  ${path.basename(file)}\n`).join('')
+
 function collectArtifacts(info) {
-  fs.mkdirSync(info.directory, { recursive: true })
-  fs.copyFileSync(info.sourceZip, info.zip)
-  fs.copyFileSync(info.sourceAddon, info.addon)
-  fs.writeFileSync(info.checksums, [info.zip, info.addon].map(file => `${sha256(file)}  ${path.basename(file)}\n`).join(''))
+  fs.mkdirSync(path.dirname(info.directory), { recursive: true })
+  // An existing version is immutable; never overwrite a released archive.
+  fs.mkdirSync(info.directory)
+  try {
+    for (const [source, destination] of [[info.sourceInstaller, info.installer], [info.sourceZip, info.zip], [info.sourceAddon, info.addon]])
+      fs.copyFileSync(source, destination)
+    fs.writeFileSync(info.checksums, checksumText(info))
+  }
+  catch (error) {
+    fs.rmSync(info.directory, { recursive: true, force: true })
+    throw error
+  }
 }
 
 function run(command, args, cwd = root, spawn = spawnSync) {
@@ -53,70 +85,51 @@ function run(command, args, cwd = root, spawn = spawnSync) {
 
 function build(info, dryRun) {
   readDesktopRelease(info.projectRoot)
-  const prepare = [path.join(root, 'desktop/scripts/prepare.cjs'), '--published', ...(info.mode === 'offline' ? ['--offline'] : [])]
-  const forge = [path.join(root, 'desktop/node_modules/@electron-forge/cli/dist/electron-forge.js'), 'make', '--platform=win32', '--arch=x64']
   if (dryRun) {
-    console.log(`模式：${info.mode}\n桌面版本：${info.desktopVersion}\n随附 Studio：${info.studioVersion}（构建时从 npm 取得精确版本）\n输出：${info.directory}`)
-    console.log('node', ...prepare)
-    console.log('node', ...forge)
-    console.log(`归档：${path.basename(info.zip)}、${path.basename(info.addon)}、${path.basename(info.checksums)}`)
+    console.log(`桌面版本：${info.desktopVersion}\n随附 Studio：${info.studioVersion}（npm 精确版本）\nnode desktop/scripts/build.cjs\n输出：${info.directory}\n归档：${[...artifacts(info), info.checksums].map(file => path.basename(file)).join('、')}`)
     return
   }
-  run(process.execPath, prepare)
-  run(process.execPath, forge, path.join(root, 'desktop'))
+  if (fs.existsSync(info.directory)) throw new Error('该版本归档已存在，请使用新版本号。')
+  run(process.execPath, [path.join(info.projectRoot, 'desktop/scripts/build.cjs')], info.projectRoot)
   collectArtifacts(info)
-  console.log(`打包完成：${info.zip}\n校验表：${info.checksums}`)
+  console.log(`打包完成：${info.directory}`)
 }
 
-function publish(info, dryRun, spawn = spawnSync) {
+function publish(info, dryRun, spawn = spawnSync, prerelease = false) {
   readDesktopRelease(info.projectRoot)
-  // Only upload artifacts that still match the local build's checksum sheet.
-  const expected = [info.zip, info.addon].map(file => `${sha256(file)}  ${path.basename(file)}\n`).join('')
-  if (fs.readFileSync(info.checksums, 'utf8') !== expected)
+  if (fs.readFileSync(info.checksums, 'utf8') !== checksumText(info))
     throw new Error('产物与校验表不一致，请重新打包后再发布。')
   const tag = `desktop-v${info.desktopVersion}`
   const notes = path.join(info.projectRoot, 'docs/releases', `desktop-${info.desktopVersion}.md`)
-  const createArgs = ['release', 'create', tag, info.zip, info.addon, info.checksums, '--repo', repository,
-    '--verify-tag', '--title', `Desktop ${info.desktopVersion}`, '--notes-file', notes, '--prerelease', '--latest=false']
+  const files = [...artifacts(info), info.checksums]
+  const args = ['release', 'create', tag, ...files, '--repo', repository,
+    '--verify-tag', '--title', `Desktop ${info.desktopVersion}`, '--notes-file', notes,
+    ...(prerelease ? ['--prerelease', '--latest=false'] : ['--latest'])]
   if (dryRun) {
-    console.log('只预览，不联网、不推送标签、不上传文件。')
-    if (info.mode === 'online') console.log('不存在该 Release 时：gh', ...createArgs)
-    else console.log('离线版仅追加到已经包含轻量版的 Release。')
-    console.log('已有 Release 时：上传所选模式 ZIP 和校验表；addon 仅在缺失时上传。已有同名资产会报错，不覆盖。')
-    console.log('先发布轻量版，离线版仅补充到同一 Release；新建 Release 默认预发布，实机确认后再手动提升稳定。')
+    console.log('只预览，不联网、不推送标签、不上传文件。\ngh', ...args)
     return
   }
-  const existing = spawn('gh', ['release', 'view', tag, '--repo', repository, '--json', 'assets'], { encoding: 'utf8' })
-  if (existing.error) throw existing.error
-  if (existing.status !== 0) {
-    if (info.mode === 'offline') throw new Error('请先发布轻量版，再为同一 Release 补充离线版。')
-    run('gh', createArgs, root, spawn)
-    return
-  }
-  const assets = JSON.parse(existing.stdout).assets
-  if (info.mode === 'offline' && !assets.some(asset => asset.name === `Slidev-Studio-${info.desktopVersion}-win32-x64-online.zip`))
-    throw new Error('该 Release 缺少轻量版，请先补充轻量版再上传离线版。')
-  run('gh', ['release', 'upload', tag, info.zip, info.checksums,
-    ...(!assets.some(asset => asset.name === path.basename(info.addon)) ? [info.addon] : []), '--repo', repository], root, spawn)
+  // gh create refuses an existing release; no --clobber or implicit replacement.
+  run('gh', args, info.projectRoot, spawn)
 }
 
 function main(args) {
   if (!args.length || args.includes('--help')) {
-    console.log('用法：\n  pnpm release:version studio X.Y.Z\n  pnpm release:version desktop X.Y.Z\n  pnpm release:build [--offline] [--dry-run]\n  pnpm release:publish [--offline] [--prerelease] [--dry-run]\n\n默认轻量版；正式构建使用已发布的 Studio。新建 Release 默认预发布，可用 --prerelease 显式标明。publish 仅手动上传 GitHub，不构建、不推标签、不发布 npm。')
+    console.log('用法：\n  pnpm release:version studio|desktop X.Y.Z\n  pnpm release:build [--dry-run]\n  pnpm release:publish [--prerelease] [--dry-run]\n\n正式构建使用已发布的 Studio；发布需要已推送的桌面标签，默认 Stable / Latest，不覆盖已有发行。')
     return
   }
   const [command, ...flags] = args
   if (command === 'version') {
     if (flags.length !== 2) throw new Error('用法：pnpm release:version studio|desktop X.Y.Z')
     setVersion(root, flags[0], flags[1])
-    console.log(`${flags[0]} 版本已设为 ${flags[1]}，未修改另一个包，未提交或创建标签。`)
+    console.log(`${flags[0]} 版本已设为 ${flags[1]}，未提交或创建标签。`)
     return
   }
-  if (!['build', 'publish'].includes(command) || flags.some(flag => !['--offline', '--dry-run', ...(command === 'publish' ? ['--prerelease'] : [])].includes(flag)))
+  if (!['build', 'publish'].includes(command) || flags.some(flag => !['--dry-run', ...(command === 'publish' ? ['--prerelease'] : [])].includes(flag)))
     throw new Error('未知命令或参数。运行 node scripts/release.cjs --help 查看用法。')
-  const info = releaseInfo(root, flags.includes('--offline'))
+  const info = releaseInfo(root)
   if (command === 'build') build(info, flags.includes('--dry-run'))
-  else publish(info, flags.includes('--dry-run'))
+  else publish(info, flags.includes('--dry-run'), spawnSync, flags.includes('--prerelease'))
 }
 
 module.exports = { releaseInfo, setVersion, collectArtifacts, publish }
