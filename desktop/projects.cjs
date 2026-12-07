@@ -93,12 +93,12 @@ async function createProject(directory, resources, target = {}) {
   directory = path.resolve(directory)
   await emptyDirectory(directory)
   await fs.cp(path.join(resources, 'template'), directory, { recursive: true })
-  const studioPackage = target.studioPackage ?? await readBundledStudio(resources)
+  const studioPackage = target.studioPackage ?? await readBundledStudio(target.runtimePack ?? resources)
   const manifest = standardManifest(studioPackage.version)
   const project = { root: directory, entry: path.join(directory, 'slides.md'), manifest }
   await enableStudio(project, resources, studioPackage)
   const bundle = offlineDirectory(resources, target)
-  if (bundle && await exists(path.join(bundle, 'pnpm-lock.yaml')) && await hasBundledStudio(project, resources)) {
+  if (bundle && await exists(path.join(bundle, 'pnpm-lock.yaml')) && await hasBundledStudio(project, target.runtimePack ?? resources)) {
     for (const name of ['pnpm-lock.yaml', 'pnpm-workspace.yaml'])
       await fs.copyFile(path.join(bundle, name), path.join(directory, name))
   }
@@ -114,13 +114,37 @@ function standardManifest(version) {
   }
 }
 
-function offlineDirectory(resources, { platform = process.platform, arch = process.arch } = {}) {
+function offlineDirectory(resources, { runtimePack, platform = process.platform, arch = process.arch } = {}) {
+  if (runtimePack) return path.join(runtimePack, 'offline', platform + '-' + arch)
   return platform === 'win32' && arch === 'x64' ? path.join(resources, 'offline', 'win32-x64') : null
 }
 
 async function sameFile(left, right) {
   if (!await exists(left) || !await exists(right)) return false
   return (await fs.readFile(left)).equals(await fs.readFile(right))
+}
+
+function matchesStandardManifest(manifest, baseline) {
+  const entries = value => Object.entries(value ?? {}).sort(([a], [b]) => a.localeCompare(b))
+  const fields = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'scripts']
+  return manifest.packageManager === baseline.packageManager
+    && fields.every(key => JSON.stringify(entries(manifest[key])) === JSON.stringify(entries(baseline[key])))
+    && !['pnpm', 'overrides', 'resolutions', 'workspaces', 'dependenciesMeta', 'patchedDependencies', 'peerDependenciesMeta']
+      .some(key => manifest[key] !== undefined)
+}
+
+async function standardProjectConfig(root) {
+  const files = await fs.readdir(root)
+  if (['.npmrc', '.pnpmfile.cjs', '.pnpmfile.mjs', 'pnpmfile.cjs', 'pnpmfile.mjs', 'patches', 'package-lock.json', 'yarn.lock']
+    .some(name => files.includes(name))) return false
+  if (files.includes('pnpm-workspace.yaml')) {
+    const workspace = await fs.readFile(path.join(root, 'pnpm-workspace.yaml'), 'utf8')
+    return /^packages:\s*\n\s*-\s*(['"]?)\.\1\s*$/.test(workspace.trim())
+  }
+  for (let dir = path.dirname(root); ; dir = path.dirname(dir)) {
+    if (await exists(path.join(dir, 'pnpm-workspace.yaml'))) return false
+    if (dir === path.dirname(dir)) return true
+  }
 }
 
 /** Recognize only the shipped baseline; custom projects retain their own environment. */
@@ -139,13 +163,9 @@ async function dependencyPreparation(project, resources, target = {}) {
   const baseline = standardManifest(expectedVersion)
   baseline.devDependencies[ADDON] = deps[ADDON]
   const ordered = value => Object.entries(value ?? {}).sort(([a], [b]) => a.localeCompare(b))
-  for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'pnpm', 'scripts'])
-    if (JSON.stringify(ordered(project.manifest[field])) !== JSON.stringify(ordered(baseline[field]))) return ordinary
-  if (project.manifest.packageManager !== baseline.packageManager) return ordinary
-  for (const name of ['.pnpmfile.cjs', '.pnpmfile.mjs'])
-    if (await exists(path.join(project.root, name))) return ordinary
+  if (!matchesStandardManifest(project.manifest, baseline) || !await standardProjectConfig(project.root)) return ordinary
   let offline = false
-  if (bundle && await hasBundledStudio(project, resources)) {
+  if (bundle && await hasBundledStudio(project, target.runtimePack ?? resources)) {
     const bundledManifest = JSON.parse(await fs.readFile(path.join(bundle, 'package.json'), 'utf8'))
     offline = JSON.stringify(ordered(project.manifest.devDependencies)) === JSON.stringify(ordered(bundledManifest.devDependencies))
       && await sameFile(path.join(project.root, 'pnpm-lock.yaml'), path.join(bundle, 'pnpm-lock.yaml'))
@@ -186,4 +206,4 @@ async function extractProjectArchive(data, destination) {
   }
 }
 
-module.exports = { exists, inspectProject, createProject, enableStudio, hasBundledStudio, readProjectStudio, saveProjectCopy, extractProjectArchive, standardManifest, dependencyPreparation }
+module.exports = { exists, inspectProject, createProject, enableStudio, hasBundledStudio, readProjectStudio, saveProjectCopy, extractProjectArchive, standardManifest, matchesStandardManifest, standardProjectConfig, offlineDirectory, dependencyPreparation }

@@ -171,6 +171,16 @@ async function seedStore(source, destination, project, manifest, signal) {
   finally { await fs.rm(temporary, { recursive: true, force: true }) }
 }
 
+// Packs and the embedded Electron layout carry the same pnpm content store.
+// A shared runtime imports it once; private installs can still seed the
+// project volume through selectDependencyStore.
+async function runtimePackStore(bundle) {
+  const directory = path.join(bundle, 'store')
+  if (!(await fs.stat(path.join(directory, storeVersion))).isDirectory())
+    throw new Error('Runtime Pack 缺少 pnpm ' + storeVersion + ' 缓存。')
+  return directory
+}
+
 async function selectDependencyStore({ projectRoot, storeDir, queryStore, onPrepare, signal }) {
   let candidate
   try {
@@ -214,4 +224,4 @@ async function selectDependencyStore({ projectRoot, storeDir, queryStore, onPrep
   }
 }
 
-module.exports = { selectDependencyStore, writeStoreSeed }
+module.exports = { selectDependencyStore, writeStoreSeed, runtimePackStore }

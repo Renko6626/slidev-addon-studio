@@ -5,7 +5,7 @@ const os = require('node:os')
 const { spawn, execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const JSZip = require('jszip')
-const { nodeEnvironment } = require('./runtime.cjs')
+const { nodeInvocation } = require('./runtime.cjs')
 const { readPlayback } = require('./playback.cjs')
 
 async function runWebPlaybackExport({ chooseDestination, save, build }) {
@@ -19,7 +19,7 @@ async function runWebPlaybackExport({ chooseDestination, save, build }) {
 }
 
 /** Owns one export process; never touches the runtime's editing server. */
-function createWebPlaybackExporter({ executable, userData, playbackAsset }) {
+function createWebPlaybackExporter({ executable, nodeExecutable, userData, playbackAsset }) {
   let active = null
 
   async function exportWeb(project, destination, resources, logPath) {
@@ -34,16 +34,17 @@ function createWebPlaybackExporter({ executable, userData, playbackAsset }) {
       const web = path.join(temporary, 'web')
       const cli = path.join(project.root, 'node_modules/@slidev/cli/bin/slidev.mjs')
       const args = [cli, 'build', project.entry, '--base', '/', '--without-notes', '--download', 'false', '--out', web]
-      const env = { ...await nodeEnvironment(executable, userData), NODE_ENV: 'production' }
+      const invocation = await nodeInvocation({ executable, nodeExecutable, userData })
+      const env = { ...invocation.env, NODE_ENV: 'production' }
       const logFile = logPath || path.join(userData, 'logs/current-project.log')
       await fs.mkdir(path.dirname(logFile), { recursive: true })
       log = createWriteStream(logFile, { flags: 'a' })
       // Observe stream failures while the process runs, then report after it exits.
       let logError
       log.on('error', error => { logError = error })
-      log.write(`\n[网页播放包] ${JSON.stringify([executable, ...args])}\n工作目录：${project.root}\n`)
+      log.write(`\n[网页播放包] ${JSON.stringify([invocation.executable, ...args])}\n工作目录：${project.root}\n`)
       if (job.cancelled) throw new Error('网页播放包导出已停止。')
-      const child = spawn(executable, args, { cwd: project.root, env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] })
+      const child = spawn(invocation.executable, args, { cwd: project.root, env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] })
       job.child = child
       child.stdout.pipe(log, { end: false })
       child.stderr.pipe(log, { end: false })

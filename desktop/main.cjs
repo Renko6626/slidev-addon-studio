@@ -115,11 +115,10 @@ async function prepareExisting(project) {
 
 async function openPrepared(project, { changed = false, enable = false } = {}) {
   lastProject = project
-  let preparation = await dependencyPreparation(project, resources)
-  const needsInstall = enable || changed || preparation.needsInstall
-  const otherLock = !await exists(path.join(project.root, 'pnpm-lock.yaml'))
+  const importLock = !await exists(path.join(project.root, 'pnpm-lock.yaml'))
     && (await exists(path.join(project.root, 'package-lock.json')) || await exists(path.join(project.root, 'yarn.lock')))
-  if (needsInstall && otherLock) {
+    && (enable || changed || (await dependencyPreparation(project, resources)).needsInstall)
+  if (importLock) {
     const result = await dialog.showMessageBox(window, {
       type: 'question', message: '使用内置 pnpm 准备这个工程的依赖？',
       detail: '将从现有 npm/Yarn 锁文件生成 pnpm-lock.yaml，保留原锁文件。若不想转换，请取消并在外部准备好依赖后打开。',
@@ -129,13 +128,12 @@ async function openPrepared(project, { changed = false, enable = false } = {}) {
   }
   if (enable) {
     await enableStudio(project, resources, await packages.local())
-    preparation = await dependencyPreparation(project, resources)
   }
   await runtime.stop()
   current = null
   await showWelcome('正在准备工程。')
   if (quitting) return false
-  if (needsInstall) await runtime.install(project, { changed: changed || enable, importLock: otherLock, storeDir: preparation.storeDir, offline: preparation.offline })
+  await runtime.prepare(project, resources, { changed: changed || enable, importLock })
   if (quitting) return false
   const origin = await runtime.start(project)
   current = { ...project, origin }

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import JSZip from 'jszip'
 
 const { createWebPlaybackExporter, runWebPlaybackExport } = createRequire(import.meta.url)('../desktop/web-playback.cjs')
@@ -11,11 +11,12 @@ const { preparePlayback } = createRequire(import.meta.url)('../desktop/scripts/p
 const roots: string[] = []
 const exporters: { stop(): Promise<void> }[] = []
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await Promise.all(exporters.splice(0).map(exporter => exporter.stop()))
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })))
 })
 
-async function fixture(extra = '') {
+async function fixture(extra = '', native = false) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-playback-')))
   roots.push(root)
   const projectRoot = join(root, '我的工程'), entry = join(projectRoot, 'pages/talk.md')
@@ -43,7 +44,11 @@ console.log('Built presentation')
   const resources = join(root, 'resources')
   await preparePlayback({ resources, asset, fetchImpl: async () => ({ ok: true, arrayBuffer: async () => bytes }) })
   const userData = join(root, 'data')
-  const exporter = createWebPlaybackExporter({ executable: process.execPath, userData, playbackAsset: asset })
+  const exporter = createWebPlaybackExporter({
+    executable: native ? join(root, 'missing-electron') : process.execPath,
+    ...(native ? { nodeExecutable: process.execPath } : {}),
+    userData, playbackAsset: asset,
+  })
   exporters.push(exporter)
   return { root, project: { root: projectRoot, entry }, resources, userData, exporter, destination: join(root, 'playback.zip') }
 }
@@ -102,4 +107,15 @@ it('stops the independent build process without producing a ZIP', async () => {
   expect(await outcome).toBeInstanceOf(Error)
   expect(() => process.kill(pid, 0)).toThrow()
   await expect(readFile(f.destination)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+
+it('builds with the same real Node invocation as the editor, without Electron mode', async () => {
+  vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
+  const f = await fixture("if (process.env.ELECTRON_RUN_AS_NODE || process.env.NODE !== process.execPath) throw Error('wrong Node environment')", true)
+  await f.exporter.export(f.project, f.destination, f.resources, join(f.userData, 'build.log'))
+  const zip = await JSZip.loadAsync(await readFile(f.destination))
+  expect(await zip.file('web/index.html')!.async('string')).toBe('# Initial')
+  expect(await readFile(join(f.userData, 'build.log'), 'utf8')).toContain(JSON.stringify(process.execPath))
+  await expect(readdir(join(f.userData, 'runtime-bin'))).rejects.toMatchObject({ code: 'ENOENT' })
 })
