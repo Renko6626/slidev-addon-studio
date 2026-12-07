@@ -60,7 +60,7 @@ it.each(['align', 'duplicate', 'delete'] as const)('reverts the whole %s action 
   const history = useStudioHistory()
   const targets = ranges.map((range, index) => ({
     range, sourceSnapshot: content, no: 1, kind: 'component', positioned: true, nested: false, label: 'Object',
-    el: { getBoundingClientRect: () => ({ left: index * 200, top: index * 30, width: 100, height: 80 }) },
+    el: { closest: () => null, getBoundingClientRect: () => ({ left: index * 200, top: index * 30, width: 100, height: 80 }) },
   } as unknown as StudioTarget))
   setSelectedTargets(targets)
   const studio = {

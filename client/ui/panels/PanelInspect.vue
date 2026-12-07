@@ -128,7 +128,7 @@ async function setPos(field: 'x' | 'y' | 'w' | 'h' | 'rotate', value: number | n
   }
   await studio.commit(
     writeDrag(studio.content(), range.value, { ...pos.value, [field]: value }),
-    action('actionSetPosition'),
+    action('actionSetPosition'), { keepSelection: true },
   )
 }
 
@@ -160,7 +160,7 @@ async function remove() {
 </script>
 
 <template>
-  <div v-if="access === 'stale'" class="studio-empty" role="status">{{ t('selectionChanged') }}</div>
+  <div v-if="access === 'stale'" class="studio-empty" role="status">{{ t(busy && selection ? 'projectSaving' : 'selectionChanged') }}</div>
   <section v-else-if="selectedTargets.length > 1" class="studio-section"><ArrangeSelection actions /></section>
   <div v-else-if="!selection && !missed" class="studio-empty">{{ t('inspectClick') }}</div>
 
@@ -239,7 +239,7 @@ async function remove() {
         {{ t('position') }}
       </h3>
       <div v-if="!pos" class="studio-button-row">
-        <button class="studio-button" @click="toFreePosition">
+        <button class="studio-button" :disabled="busy || editing" @click="toFreePosition">
           <StudioIcon name="free" :size="14" /> {{ t('freePosition') }}
         </button>
       </div>

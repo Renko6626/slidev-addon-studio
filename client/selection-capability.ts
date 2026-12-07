@@ -1,6 +1,6 @@
 import type { CatalogComponent, PropMeta, StudioTarget } from './types'
 import { readComponentString } from './md/component-fields'
-import { readDrag } from './md/drag'
+import { hasSharedDragWrapper, readDrag } from './md/drag'
 
 export const capabilityLabel = { canvas: 'capCanvas', fields: 'capFields', layoutField: 'capLayout', source: 'capSource', stale: 'selectionChanged' } as const
 
@@ -15,7 +15,7 @@ export function selectionCapability(target: StudioTarget | null, content: string
   if (!target) return 'source'
   if (target.sourceSnapshot !== content) return 'stale'
   if (target.prop) return 'layoutField'
-  if (!target.range || target.nested) return 'source'
+  if (!target.range || target.nested || hasSharedDragWrapper(content, target.range)) return 'source'
 
   const props = component?.props.filter(p => !p.hidden) ?? []
   const writable = (p: PropMeta) => !isStringField(component, p) || readComponentString(content, target.range!, p).editable

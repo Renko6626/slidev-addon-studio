@@ -175,7 +175,7 @@ export function useSlideSource(no: MaybeRefOrGetter<number>) {
 }
 
 /** Replay only an exact known snapshot; failed requests leave both stacks intact. */
-export function useStudioHistory() {
+export function useStudioHistory(replayContent?: (no: number, content: string, label: ActionLabel, save: () => Promise<unknown>) => Promise<unknown>) {
   function replay(direction: 'undo' | 'redo') {
     const from = direction === 'undo' ? undoStack : redoStack
     const to = direction === 'undo' ? redoStack : undoStack
@@ -183,7 +183,7 @@ export function useStudioHistory() {
     if (!entry) return
     const expected = direction === 'undo' ? entry.after : entry.before
     const target = direction === 'undo' ? entry.before : entry.after
-    return write(entry.no, { no: entry.no, base: expected }, () => ({
+    const save = () => write(entry.no, { no: entry.no, base: expected }, () => ({
       patch: entry[direction],
       saved: (_result, actual) => {
         from.value.pop()
@@ -199,6 +199,8 @@ export function useStudioHistory() {
         to.value.push(entry)
       },
     }))
+    const content = entry[direction].content
+    return replayContent && content !== undefined ? replayContent(entry.no, content, entry.label, save) : save()
   }
 
   async function undo() { await replay('undo') }

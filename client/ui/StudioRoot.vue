@@ -12,7 +12,7 @@ import { useSelection } from '../composables/useSelection'
 import { useSlideCanvas } from '../composables/useSlideCanvas'
 import { selectionCapability } from '../selection-capability'
 import { useCatalog } from '../composables/useCatalog'
-import { useSlideSource } from '../composables/useSlideSource'
+import { useSlideSource, useStudioHistory } from '../composables/useSlideSource'
 import { useTransformGizmo } from '../composables/useTransformGizmo'
 import { useTextEditor } from '../composables/useTextEditor'
 import { studioContext, studioKey } from '../context'
@@ -86,7 +86,7 @@ const commit: StudioContext['commit'] = async (content, label, options) => {
     selectionApi.cancelWrite(token)
     throw error
   }
-  await selectionApi.finishWrite(token, options?.keepSelection)
+  await selectionApi.finishWrite(token, options)
 }
 
 const selectionApi = useSelection(
@@ -97,6 +97,8 @@ const selectionApi = useSelection(
   event => { if (capability.value === 'canvas') gizmo.startMove(event) },
   () => capability.value === 'canvas',
 )
+
+const history = useStudioHistory(selectionApi.replayContent)
 
 const gizmo = useTransformGizmo({
   canvas,
@@ -120,8 +122,9 @@ const context: StudioContext = {
   note: () => source.note.value,
   canvas,
   gizmo,
+  history,
   shapes: useShapeTools({ canvas, baseline, no: () => no.value, content: () => source.content.value, sourceReady: () => source.info.value != null, commit, selectInserted: (tag, range) => selectionApi.selectInserted(tag, range) }),
-  text: useTextEditor({ content: () => source.content.value, commit, selectInserted: (tag, range) => selectionApi.selectInserted(tag, range) }),
+  text: useTextEditor({ content: () => source.content.value, commit, no: () => no.value }),
   commit,
   setFrontmatter: source.setFrontmatter,
   setNote: source.setNote,

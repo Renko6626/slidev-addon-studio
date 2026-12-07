@@ -14,7 +14,7 @@ import { projectSaving } from '../project-save'
 import { projectHost } from '../project-host'
 import { studioWorkspace } from '../composables/useCatalog'
 import { returnToActivity } from '../workspace'
-import { canRedo, canUndo, lastAction, useStudioHistory } from '../composables/useSlideSource'
+import { canRedo, canUndo, lastAction } from '../composables/useSlideSource'
 import { appendElement, createTextElement, patchElementStyle } from '../md/elements'
 import { createInteractionButton, createQuizPage, listQuestions, readInteraction } from '../md/interactions'
 import type { TableAlign } from '../../shared/table'
@@ -39,7 +39,7 @@ function backToActivity() {
 const nav = useNav()
 const deck = useDeckActions()
 const images = useImageInsertion()
-const history = useStudioHistory()
+const history = studio.history
 const textActive = computed(() => !!studio.text.editor.value)
 const undoEnabled = computed(() => textActive.value ? studio.text.canUndo.value : canUndo.value && !locked.value)
 const redoEnabled = computed(() => textActive.value ? studio.text.canRedo.value : canRedo.value && !locked.value)

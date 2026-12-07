@@ -1,8 +1,9 @@
 import type { SourceRange, StudioTarget, TargetKind } from './types'
 import { belongsToSlide, elementRoot, mappedElements } from './dom'
 import { normalise, resolveRange } from './md/locate'
-import { positionedUnit, readDrag } from './md/drag'
+import { hasSharedDragWrapper, positionedUnit, readDrag } from './md/drag'
 import { readElement } from './md/elements'
+import { geometryElement } from './geometry'
 import { getBlock } from './md/lines'
 
 /** Hidden click-step objects must not be picked by the geometric fallback. */
@@ -40,6 +41,16 @@ export function createTargetResolver(no: () => number, content: () => string) {
     const root = node.closest<HTMLElement>('[data-studio-component]')
     const el = root?.dataset.studioSrc && root.dataset.studioTag === root.dataset.studioComponent
       ? root : node.closest<HTMLElement>('[data-studio-src], [data-studio-prop]')
+    const wrapper = node.closest<HTMLElement>('[data-drag-id]')
+    if (wrapper && (!el || !wrapper.contains(el))) {
+      // Clicking a wrapper's padding still selects its single mapped owner,
+      // never a mapped layout ancestor or one of several shared children.
+      const snapshot = content()
+      const owners = mappedElements(no()).filter(candidate => wrapper.contains(candidate))
+        .map(candidate => describeTarget(candidate, no(), snapshot))
+        .filter(target => geometryElement(target, snapshot) === wrapper)
+      return owners.length === 1 ? owners[0] : null
+    }
     if (!el || !belongsToSlide(el, no()))
       return null
 
@@ -108,8 +119,8 @@ function textOf(node: Node): string {
 // annotations or a replacement node are fresh evidence; an unchanged stale
 // hint is not evidence, especially for duplicate components.
 const observed = new WeakMap<HTMLElement, { content: string, stamp: string }>()
-function annotationStamp(el: HTMLElement) {
-  return JSON.stringify([el.dataset.studioSrc, el.dataset.studioKind, el.dataset.studioTag, el.dataset.studioSig, el.dataset.studioProp])
+export function annotationStamp(el: HTMLElement) {
+  return JSON.stringify([el.dataset.studioSrc, el.dataset.studioKind, el.dataset.studioTag, el.dataset.studioSig, el.dataset.studioProp, el.dataset.studioNested])
 }
 /** Record previously unseen siblings at the same source revision as a hit. */
 export function observeRenderedElements(elements: HTMLElement[], content: string) {
@@ -176,7 +187,7 @@ export function describeTarget(el: HTMLElement, no: number, content: string, kno
     kind,
     tag,
     positioned: range ? !!readDrag(content, range) : false,
-    nested: el.dataset.studioNested === '1',
+    nested: el.dataset.studioNested === '1' || !!range && hasSharedDragWrapper(content, range),
     label: labelFor(kind, tag, el),
   }
 }

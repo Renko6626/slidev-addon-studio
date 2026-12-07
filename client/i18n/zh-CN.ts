@@ -15,6 +15,7 @@ export default {
   "sourceChanged": "页面或源码已变化，本次未覆盖原稿。请先复制需保留的草稿，再打开最新内容。",
   "sourceChangedDuringSave": "服务端已写入，但确认返回前页面又有变化。请核对最新源码后再试。",
   "sourceBusy": "另一项编辑正在保存，请待其完成后重试。",
+  "positionedTextSingleBlock": "已定位的文字必须保持为一个对象，请使用换行符或编辑源码。",
   "selectionChanged": "无法确认原来选中的是哪个对象，请重新点选后再编辑。",
   "returnToActivity": "返回活动",
   "onlinePersonalDraft": "我的个人草稿",

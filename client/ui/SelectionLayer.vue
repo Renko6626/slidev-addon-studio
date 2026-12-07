@@ -8,7 +8,8 @@ import { useRafFn } from '@vueuse/core'
 import { computed, ref } from 'vue'
 import { mappedElements } from '../dom'
 import { useStudio } from '../context'
-import { editing, hovered, outlineEnabled, selectedComponentField, selection, selectedTargets, marquee } from '../state'
+import { busy, editing, hovered, outlineEnabled, selectedComponentField, selection, selectedTargets, marquee } from '../state'
+import { geometryElement } from '../geometry'
 import { usesAutoHeight } from '../selection-target'
 
 /**
@@ -34,26 +35,6 @@ function rotationOf(el: Element): number {
   return Math.round(Math.atan2(matrix.b, matrix.a) * 180 / Math.PI)
 }
 
-/**
- * The element the rotation is actually on.
- *
- * A block wrapped in `<v-drag>` is not turned itself: Slidev turns the
- * container it puts around it, so reading only the block's own transform found
- * nothing and the frame fell back to the upright box containing the rotation.
- * A scale, which is what the deck and the dock apply further up, is not a
- * rotation and reads as zero degrees.
- */
-function turnedElement(el: HTMLElement): { el: HTMLElement, rotate: number } {
-  let node: HTMLElement | null = el
-  for (let depth = 0; node && depth < 3; depth++) {
-    const rotate = rotationOf(node)
-    if (rotate)
-      return { el: node, rotate }
-    node = node.parentElement
-  }
-  return { el, rotate: 0 }
-}
-
 const selectionRect = ref<Rect | null>(null)
 const multipleRects = ref<Rect[]>([])
 const hoverRect = ref<Rect | null>(null)
@@ -74,18 +55,18 @@ function rectOf(el: Element | null | undefined): Rect | null {
   if (!bounds.width && !bounds.height)
     return null
 
-  const turned = turnedElement(el as HTMLElement)
-  if (!turned.rotate)
+  const rotate = rotationOf(el)
+  if (!rotate)
     return { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height, rotate: 0 }
 
   const { rect, scale } = studio.canvas
-  const box = studio.canvas.boxOf(turned.el)
+  const box = studio.canvas.boxOf(el)
   return {
     left: rect.value.left + box.x * scale.value,
     top: rect.value.top + box.y * scale.value,
     width: box.w * scale.value,
     height: box.h * scale.value,
-    rotate: turned.rotate,
+    rotate,
   }
 }
 
@@ -97,9 +78,11 @@ const selectedFieldElement = computed(() => {
 
 useRafFn(() => {
   const field = selectedFieldElement.value
-  selectionRect.value = selectedTargets.value.length === 1 ? rectOf(field?.isConnected ? field : selection.value?.el) : null
-  multipleRects.value = selectedTargets.value.length > 1 ? selectedTargets.value.map(target => rectOf(target.el)).filter((rect): rect is Rect => !!rect) : []
-  hoverRect.value = hovered.value?.el === selection.value?.el ? null : rectOf(hovered.value?.el)
+  const content = studio.content()
+  const selected = selection.value, hover = hovered.value
+  selectionRect.value = selectedTargets.value.length === 1 && selected ? rectOf(field?.isConnected ? field : geometryElement(selected, selected.sourceSnapshot ?? content)) : null
+  multipleRects.value = selectedTargets.value.length > 1 ? selectedTargets.value.map(target => rectOf(geometryElement(target, target.sourceSnapshot ?? content))).filter((rect): rect is Rect => !!rect) : []
+  hoverRect.value = !hover || hover.el === selected?.el ? null : rectOf(geometryElement(hover, hover.sourceSnapshot ?? content))
   outlineRects.value = outlineEnabled.value
     ? mappedElements(studio.no()).map(rectOf).filter((r): r is Rect => !!r)
     : []
@@ -216,7 +199,7 @@ function handleStyle(rect: Rect, handle: typeof handles[number]) {
           click landing on it can be understood as a double click on the block
           it covers, which is what the user aimed at.
         -->
-        <template v-if="studio.capability() === 'canvas'">
+        <template v-if="studio.capability() === 'canvas' && !busy">
           <div
             class="studio-move"
             @pointerdown="studio.gizmo.startMove($event)"

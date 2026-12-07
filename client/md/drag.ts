@@ -1,5 +1,6 @@
 import type { DragPos, SourceRange } from '../types'
 import { getBlock, replaceBlock, toLines } from './lines'
+import { scanTags } from '../../shared/html-scan'
 import { findAttr, opensWithTag, writeAttr } from './tags'
 
 /**
@@ -98,6 +99,13 @@ export function readDrag(content: string, range: SourceRange): DragInfo | null {
   return null
 }
 
+/** A child of an authored shared wrapper does not own its container's position. */
+export function hasSharedDragWrapper(content: string, range: SourceRange): boolean {
+  if (readDrag(content, range) || !/<v-?drag\b/i.test(content)) return false
+  return scanTags(content).some(tag => RE_DRAG_TAG.test(tag.name)
+    && tag.startLine < range[0] && tag.endLine > range[1])
+}
+
 /** Line of the `</v-drag>` that closes the wrapper opening at `from`. */
 function closingLine(content: string, from: number): number | undefined {
   const lines = toLines(content)
@@ -139,6 +147,8 @@ export function writeDrag(content: string, range: SourceRange, pos: DragPos): st
     lines[existing.open] = writeAttr(lines[existing.open], 'pos', formatPos(pos, 'prop'))
     return lines.join('\n')
   }
+
+  if (hasSharedDragWrapper(content, range)) return content
 
   const block = getBlock(content, range)
   const tag = opensWithTag(block)

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, effectScope, nextTick } from 'vue'
+import { createApp, effectScope, nextTick, ref } from 'vue'
 import type { App } from 'vue'
 import * as i18n from '../client/i18n'
 import * as lines from '../client/md/lines'
@@ -13,6 +13,10 @@ import * as componentFields from '../client/component-fields'
 import * as fieldSource from '../client/md/component-fields'
 import * as sourceLabel from '../client/source-label'
 import { editSource } from '../client/actions'
+import { describeTarget } from '../client/selection-target'
+import { useSelectionRebind } from '../client/composables/useSelectionRebind'
+import { readDrag, writeDrag } from '../client/md/drag'
+import { tagSignature } from '../shared/signature'
 import { useTextEditor } from '../client/composables/useTextEditor'
 import { onDomEvent } from '../client/composables/useDomEvent'
 import { loadVueComponent } from './sfc'
@@ -28,6 +32,8 @@ afterEach(() => {
   state.editSourceRequested.value = false
   state.editing.value = false
   state.selection.value = null
+  state.studioOpen.value = false
+  state.busy.value = false
   document.body.replaceChildren()
   vi.restoreAllMocks()
 })
@@ -228,4 +234,48 @@ it('keeps nested component fields outside the parent field lookup', () => {
   const owner = { el, tag: 'Card', range: [0, 1] } as unknown as import('../client/types').StudioTarget
   expect(componentFields.resolveComponentField(owner, el.querySelector('[data-studio-field]'), card)).toBeNull()
   expect(componentFields.componentFieldElement(owner, 'contentHtml')).toBeNull()
+})
+
+it('edits a positioned Markdown heading through InlineEditor and keeps the refreshed HTML', async () => {
+  const pos = { x: 10, y: 20, w: 200, h: null, rotate: 0 }
+  const content = ref(writeDrag('# Original', [0, 1], pos))
+  document.body.innerHTML = '<div id="slide-content"><div data-slidev-no="1"><div data-drag-id="owner"><h1 data-studio-src="2,3" data-studio-kind="heading">Original</h1></div></div></div>'
+  const heading = document.querySelector('h1')!
+  state.studioOpen.value = true
+  const scope = effectScope(); scopes.push(scope)
+  const rebind = scope.run(() => useSelectionRebind(() => 1, () => content.value))!
+  state.selection.value = describeTarget(heading, 1, content.value)
+  const studio = {
+    baseline: () => ({ no: 1, base: { filepath: 'slides.md', index: 0, raw: content.value } }),
+    content: () => content.value, no: () => 1,
+    commit: async (next: string, _label: unknown, options: any) => {
+      const token = rebind.beginWrite(next)
+      content.value = next
+      await nextTick()
+      // A renderer may reuse the root while installing fresh source annotations.
+      const block = lines.getBlock(next, [2, 3])
+      heading.innerHTML = block.slice(block.indexOf('>') + 1, block.lastIndexOf('</'))
+      heading.dataset.studioKind = 'html'
+      heading.dataset.studioTag = 'h1'
+      heading.dataset.studioSig = tagSignature(block.slice(0, block.indexOf('>') + 1))
+      await rebind.finishWrite(token, options)
+    },
+    text: null as unknown as ReturnType<typeof useTextEditor>,
+  }
+  studio.text = scope.run(() => useTextEditor(studio))!
+  const container = document.createElement('div')
+  document.body.append(container)
+  const app = createApp(loadEditor(studio)); apps.push(app)
+  const editor = app.mount(container) as unknown as { apply: () => Promise<void> }
+  state.editing.value = true
+  await nextTick(); await nextTick()
+  studio.text.editor.value!.commands.selectAll()
+  await studio.text.run('color', '#ff0000')
+  await editor.apply()
+  expect(state.selection.value?.el).toBe(heading)
+  expect(state.selection.value?.kind).toBe('html')
+  expect(heading.querySelector('span')?.textContent).toBe('Original')
+  expect(heading.querySelector('span')?.style.color).toBe('rgb(255, 0, 0)')
+  expect(readDrag(content.value, state.selection.value!.range!)?.pos).toEqual(pos)
+  expect(state.editing.value).toBe(false)
 })

@@ -26,7 +26,7 @@ interface ComponentTextSource {
 type TextSource = EditableTextSource | ComponentTextSource
 
 /** Text boxes and native prose share commands, selection and editing history. */
-export function useTextEditor(studio: Pick<StudioContext, 'content' | 'commit'> & Partial<Pick<StudioContext, 'selectInserted' | 'no'>>) {
+export function useTextEditor(studio: Pick<StudioContext, 'content' | 'commit'> & Partial<Pick<StudioContext, 'no'>>) {
   const textEditor = shallowRef<Editor | null>(null)
   /** The formatting surface in use: a text box, or the rich cell being edited. */
   const activeEditor = computed(() => textEditor.value ?? tableCellEditor.value)
@@ -131,6 +131,11 @@ export function useTextEditor(studio: Pick<StudioContext, 'content' | 'commit'> 
             finish()
             return true
           }
+          if (source.kind === 'native' && source.wrapped && event.key === 'Enter' && !modifier
+            && !instance.isActive('bulletList') && !instance.isActive('orderedList')) {
+            event.preventDefault()
+            return instance.commands.setHardBreak()
+          }
           const command = modifier && !event.altKey && !event.shiftKey
             ? ({ b: 'bold', i: 'italic', u: 'underline' } as const)[event.key.toLowerCase() as 'b' | 'i' | 'u'] : undefined
           if (command) {
@@ -176,10 +181,9 @@ export function useTextEditor(studio: Pick<StudioContext, 'content' | 'commit'> 
     }
     const result = writeEditableText(studio.content(), source, html)
     if (result.content === studio.content()) return
-    const selected = selection.value
-    await studio.commit(result.content, label, { keepSelection: source.kind === 'native', baseline })
-    if (source.kind === 'native' && selection.value === selected)
-      await studio.selectInserted?.(result.tag, result.range)
+    await studio.commit(result.content, label, {
+      baseline, expectedTarget: { range: result.range, kind: result.kind, tag: result.tag },
+    })
   }
 
   async function run(command: TextCommand, value?: string) {
@@ -222,7 +226,9 @@ export function useTextEditor(studio: Pick<StudioContext, 'content' | 'commit'> 
       const content = studio.content()
       const source = textSource.value
       if (source.kind === 'component') return textEditor.value.getHTML()
-      const result = writeEditableText(content, source, textEditor.value.getHTML())
+      // Switching to explicit source editing must also preserve a draft
+      // containing several blocks that cannot share one visual object.
+      const result = writeEditableText(content, { ...source, wrapped: false }, textEditor.value.getHTML())
       const addedLines = result.content.split('\n').length - content.split('\n').length
       return getBlock(result.content, [source.range[0], source.range[1] + addedLines])
     },

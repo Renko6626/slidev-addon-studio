@@ -7,6 +7,7 @@ import { removeBlock } from '../md/lines'
 import { readTable, writeTable } from '../md/table'
 import { clearTableContents, tableSelectionRect } from '../md/table-cell'
 import { removePositions } from '../md/batch'
+import { geometryElement } from '../geometry'
 import { positionedUnit } from '../md/drag'
 import { openContextMenu } from '@slidev/client/logic/contextMenu.ts'
 import { belongsToSlide, mappedElements } from '../dom'
@@ -73,7 +74,7 @@ export function useSelection(
    * first offered nothing to act on.
    */
   onDomEvent<PointerEvent>(document, 'pointerdown', (event) => {
-    if (!studioOpen.value || event.button !== 2 || editing.value)
+    if (!studioOpen.value || event.button !== 2 || editing.value || busy.value)
       return
     if (isStudioChrome(event.target))
       return
@@ -105,7 +106,7 @@ export function useSelection(
     const targets = mappedElements(no()).filter(isVisible).map(el => describe(el, no(), content()))
       .filter(target => isMultiSelectable(target, content()))
       .filter(target => {
-        const box = target.el.getBoundingClientRect()
+        const box = geometryElement(target, content()).getBoundingClientRect()
         return box.right >= left && box.left <= left + width && box.bottom >= top && box.top <= top + height
       })
     const all = [...boxStart.base, ...targets]
@@ -117,7 +118,7 @@ export function useSelection(
   onDomEvent(window, 'pointercancel', finishMarquee)
 
   function selectOnPointer(event: PointerEvent, startDrag = true) {
-    if (!studioOpen.value || event.button !== 0 || editing.value)
+    if (!studioOpen.value || event.button !== 0 || editing.value || busy.value)
       return
     // The overlay and the handles handle themselves.
     if (isStudioChrome(event.target)) {
@@ -326,7 +327,7 @@ export function useSelection(
     }
   })
 
-  const { beginWrite, finishWrite, cancelWrite, selectInserted, selectInsertedMany } = useSelectionRebind(no, content)
+  const { beginWrite, finishWrite, cancelWrite, replayContent, selectInserted, selectInsertedMany } = useSelectionRebind(no, content)
   onScopeDispose(finishMarquee)
 
   /**
@@ -345,7 +346,7 @@ export function useSelection(
     }
   }
 
-  return { select, targetFrom, beginWrite, finishWrite, cancelWrite, selectInserted, selectInsertedMany, selectThrough, selectOnPointer, editOnPointer }
+  return { select, targetFrom, beginWrite, finishWrite, cancelWrite, replayContent, selectInserted, selectInsertedMany, selectThrough, selectOnPointer, editOnPointer }
 }
 
 /** Focus is in a text field, so the key belongs to that field, not the canvas. */

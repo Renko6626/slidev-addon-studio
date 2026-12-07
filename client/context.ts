@@ -1,4 +1,5 @@
-import type { SlideSourceBaseline } from './composables/useSlideSource'
+import type { ExpectedTarget } from './composables/useSelectionRebind'
+import type { SlideSourceBaseline, useStudioHistory } from './composables/useSlideSource'
 import type { selectionCapability } from './selection-capability'
 import type { ActionLabel } from './i18n'
 import type { InjectionKey } from 'vue'
@@ -25,9 +26,10 @@ export interface StudioContext {
   canvas: ReturnType<typeof useSlideCanvas>
   gizmo: ReturnType<typeof useTransformGizmo>
   text: ReturnType<typeof useTextEditor>
+  history: Pick<ReturnType<typeof useStudioHistory>, 'undo' | 'redo'>
   shapes: ReturnType<typeof useShapeTools>
   /** A gesture may keep its selection while Slidev refreshes the rendered page. */
-  commit: (content: string, label: ActionLabel, options?: { keepSelection?: boolean, baseline?: SlideSourceBaseline, onSaved?: (base: SlideSourceBaseline) => void }) => Promise<void>
+  commit: (content: string, label: ActionLabel, options?: { keepSelection?: boolean, expectedTarget?: ExpectedTarget, baseline?: SlideSourceBaseline, onSaved?: (base: SlideSourceBaseline) => void }) => Promise<void>
   setFrontmatter: (values: Record<string, any>, label: ActionLabel, baseline?: SlideSourceBaseline) => Promise<void>
   setNote: (note: string, baseline?: SlideSourceBaseline) => Promise<void>
   /** Apply the active edit and wait for current writes before saving/exporting. */

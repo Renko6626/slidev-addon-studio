@@ -11,6 +11,7 @@ import { activePanel, busy, editing, editSourceRequested, reportError, selection
 import { captureBlocks, insertCopiedBlocks, movePositions, removePositions, writePositions } from './md/batch'
 import { alignDeltas, distributeDeltas } from './selection-geometry'
 import type { Align } from './selection-geometry'
+import { geometryElement, positioningBox, promotionInsets } from './geometry'
 import { readInteraction } from './md/interactions'
 
 /**
@@ -96,7 +97,7 @@ function hasCurrentTarget(studio: StudioContext, target: StudioTarget) {
  * not jump the moment it becomes free.
  */
 export async function freePosition(studio: StudioContext, target: StudioTarget) {
-  if (!hasCurrentTarget(studio, target)) return
+  if (busy.value || editing.value || !hasCurrentTarget(studio, target)) return
   if (!target.range)
     return
 
@@ -117,14 +118,10 @@ export async function freePosition(studio: StudioContext, target: StudioTarget) 
     ))
     return
   }
-  const box = studio.canvas.boxOf(target.el)
-  // Written in the coordinates Slidev will read it in, which are the block's
-  // own containing block rather than the slide when a layout positions its
-  // panes. Without this the block jumps by the pane's offset the moment it is
-  // given a position.
-  const origin = studio.canvas.originOf(target.el)
+  const content = studio.content()
+  const box = positioningBox(studio.canvas.boxOf(target.el), studio.canvas.originOf(target.el), promotionInsets(target, content))
   await studio.commit(
-    writeDrag(studio.content(), target.range, { x: box.x - origin.x, y: box.y - origin.y, w: box.w, h: null, rotate: 0 }),
+    writeDrag(content, target.range, { ...box, h: null, rotate: 0 }),
     action('actionFreePosition'),
   )
 }
@@ -202,7 +199,7 @@ export async function nudgeBlock(
 
   const content = studio.content()
   if (selectedTargets.value.length > 1) {
-    await studio.commit(movePositions(content, selectedTargets.value.map(item => item.range!), dx, dy), action('actionNudge'))
+    await studio.commit(movePositions(content, selectedTargets.value.map(item => item.range!), dx, dy), action('actionNudge'), { keepSelection: true })
     return true
   }
   const unit = positionedUnit(content, target.range)
@@ -227,7 +224,7 @@ export async function arrangeSelection(studio: StudioContext, operation: Align |
   if (targets.length < (operation.startsWith('distribute') ? 3 : 2) || busy.value || editing.value) return
   const scale = studio.canvas.scale.value
   const boxes = targets.map(target => {
-    const box = target.el.getBoundingClientRect()
+    const box = geometryElement(target, studio.content()).getBoundingClientRect()
     return { x: box.left / scale, y: box.top / scale, w: box.width / scale, h: box.height / scale }
   })
   const deltas = operation === 'distributeX' || operation === 'distributeY'
@@ -237,5 +234,5 @@ export async function arrangeSelection(studio: StudioContext, operation: Align |
     const pos = target.range && readDrag(content, target.range)?.pos
     return pos && target.range ? [{ range: target.range, pos: { ...pos, x: pos.x + deltas[index].x, y: pos.y + deltas[index].y } }] : []
   })
-  await studio.commit(writePositions(content, changes), action('actionArrangeObjects'))
+  await studio.commit(writePositions(content, changes), action('actionArrangeObjects'), { keepSelection: true })
 }

@@ -5,12 +5,13 @@ import type { DragPos, StudioTarget } from '../types'
 import type { Box, Guide } from './useSnapping'
 import type { useSlideCanvas } from './useSlideCanvas'
 import { ref, shallowRef } from 'vue'
-import { selectionIsCurrent } from '../selection-target'
+import { describeTarget, selectionIsCurrent } from '../selection-target'
 import { mappedElements } from '../dom'
 import { onDomEvent } from './useDomEvent'
-import { DRAG_WRAPPER_PADDING, readDrag, writeDrag } from '../md/drag'
+import { readDrag, writeDrag } from '../md/drag'
 import { readElement } from '../md/elements'
 import { movePositions } from '../md/batch'
+import { geometryElement, positioningBox, promotionInsets, type PositionInsets } from '../geometry'
 import { boundsOf } from '../selection-geometry'
 import { reportError, busy, editing, gridEnabled, gridSize, snapEnabled, tableEditing } from '../state'
 import { snapBox } from './useSnapping'
@@ -78,13 +79,9 @@ export function useTransformGizmo(context: {
   let startBox: Box = { x: 0, y: 0, w: 0, h: 0 }
   let hadPosition = false
   let startRotate = 0
-  let originalRotate = 0
   let autoHeight = true
   let imageRatio = false
-  /** The position will be written as a `<v-drag>` wrapper around the block. */
-  let wrapped = false
-  /** Units the written box has that the painted element does not. */
-  let padding = 0
+  let insets: PositionInsets = { left: 0, top: 0, right: 0, bottom: 0 }
   let pointerStart = { x: 0, y: 0 }
   let others: Box[] = []
   let painted: HTMLElement | null = null
@@ -131,7 +128,7 @@ export function useTransformGizmo(context: {
       group = targets.flatMap(target => {
         const drag = target.range && readDrag(content, target.range)
         if (!drag?.pos) return []
-        const el = drag.via === 'wrapper' ? positionedWrapper(target.el) ?? target.el : target.el
+        const el = geometryElement(target, content)
         return [{ target, el, style: el.getAttribute('style') ?? '', pos: drag.pos }]
       })
       if (group.length !== targets.length) { group = []; return }
@@ -142,8 +139,7 @@ export function useTransformGizmo(context: {
       startNo = current.no
       startBox = boundsOf(group.map(item => canvas.boxOf(item.el)))
       groupDelta = { x: 0, y: 0 }
-      const elements = group.map(item => item.target.el)
-      others = mappedElements(current.no).filter(el => !elements.some(selected => el === selected || el.contains(selected) || selected.contains(el))).map(el => canvas.boxOf(el))
+      others = collectOthers(group.map(item => item.el), current.no)
       return
     }
 
@@ -171,28 +167,18 @@ export function useTransformGizmo(context: {
 
     const existing = readDrag(context.getContent(), current.range)
     hadPosition = !!existing
-    // Elements and components take the directive and are positioned directly;
-    // a Markdown block gets a wrapper, whose padding sits outside it.
-    wrapped = existing ? existing.via === 'wrapper' : !current.tag
-
-    // A block that is already wrapped is moved and measured by its container,
-    // whose box already includes the wrapper's own padding. A block being
-    // positioned for the first time has no container yet, so it is measured as
-    // it stands and the padding the wrapper will add is accounted for on write.
-    const container = wrapped && hadPosition ? positionedWrapper(current.el) : null
-    painted = container ?? current.el
-    padding = container ? 0 : (wrapped ? DRAG_WRAPPER_PADDING : 0)
+    painted = geometryElement(current, context.getContent())
+    insets = promotionInsets(current, context.getContent())
 
     startBox = canvas.boxOf(painted)
     startRotate = existing?.pos?.rotate ?? 0
-    originalRotate = startRotate
     autoHeight = existing?.pos ? existing.pos.h === null : true
     imageRatio = readElement(context.getContent(), current.range)?.lockRatio ?? false
     pointerStart = { x: event.clientX, y: event.clientY }
     preview.value = { ...startBox }
 
     startNo = current.no
-    others = collectOthers(current.el, current.no)
+    others = collectOthers([painted], current.no)
     restore = painted.getAttribute('style') ?? ''
   }
 
@@ -267,7 +253,7 @@ export function useTransformGizmo(context: {
       const angle = (-startRotate * Math.PI) / 180
       const localX = dx * Math.cos(angle) - dy * Math.sin(angle)
       const localY = dx * Math.sin(angle) + dy * Math.cos(angle)
-      box = target.element === 'shape' ? resizeShapeBox(startBox, gesture.handle, localX, localY, startRotate, event.shiftKey) : resize(startBox, gesture.handle, localX, localY, target.element === 'text' ? false : target.element === 'image' ? imageRatio : event.shiftKey)
+      box = target.element === 'shape' ? resizeShapeBox(startBox, gesture.handle, localX, localY, startRotate, event.shiftKey) : resize(startBox, gesture.handle, localX, localY, target.element === 'text' ? false : target.element === 'image' ? imageRatio : event.shiftKey, startRotate)
       edges = {
         left: gesture.handle.includes('w'),
         right: gesture.handle.includes('e'),
@@ -276,7 +262,7 @@ export function useTransformGizmo(context: {
       }
     }
 
-    if (snapEnabled.value && !event.altKey && !(imageRatio && gesture.type === 'resize') && !(target.element === 'shape' && gesture.type === 'resize' && (startRotate !== 0 || event.shiftKey))) {
+    if (snapEnabled.value && !event.altKey && !(imageRatio && gesture.type === 'resize') && !(gesture.type === 'resize' && (startRotate !== 0 || target.element === 'shape' && event.shiftKey))) {
       const result = snapBox(box, {
         canvas: { w: canvas.slideWidth.value, h: canvas.slideHeight.value },
         others,
@@ -333,9 +319,8 @@ export function useTransformGizmo(context: {
     // The deck can move under a gesture: a remote, an autoplay, a stray arrow
     // key. Writing then means writing this slide's line range into whatever
     // slide is now current, so the gesture is abandoned instead.
-    if (!target?.range || context.getNo() !== startNo) {
-      if (painted && !hadPosition)
-        painted.setAttribute('style', restore)
+    if (!target?.range || !selectionIsCurrent(target, context.getNo(), context.getContent())) {
+      if (painted) painted.setAttribute('style', restore)
       armed.value = false
       active.value = false
       guides.value = []
@@ -357,28 +342,10 @@ export function useTransformGizmo(context: {
     guides.value = []
     gesture = null
 
-    // Only when the wrapper does not exist yet does the written box need to
-    // grow by the padding it will add.
-    const pad = padding
-    // The gesture is measured in slide coordinates because that is what the
-    // overlay, the guides and the clamping all work in. What is written has to
-    // be in the coordinates the block is actually positioned against, which is
-    // its own containing block whenever a layout positions the panes it sits in.
-    // Measured from whatever will carry the position. Once a block has one it
-    // sits inside a `v-drag` wrapper, and the wrapper is then the block's own
-    // offset parent, so asking the block would have subtracted the wrapper's
-    // current position instead of the pane's origin, and every drag would move
-    // the block by the pane's offset on top of the distance dragged.
+    // A pre-existing wrapper is already measured in its own border box.
     const origin = context.canvas.originOf(painted ?? target.el)
-    const pos: DragPos = {
-      x: box.x - pad - origin.x,
-      y: box.y - pad - origin.y,
-      w: box.w + pad * 2,
-      // A resize that touched a vertical edge fixes the height; otherwise the
-      // element keeps sizing itself, which is what authors usually want.
-      h: autoHeight && !changedHeight ? null : box.h + pad * 2,
-      rotate: startRotate,
-    }
+    const local = positioningBox(box, origin, insets)
+    const pos: DragPos = { ...local, h: autoHeight && !changedHeight ? null : local.h, rotate: startRotate }
 
     const content = context.getContent()
     const next = writeDrag(content, target.range, pos)
@@ -414,10 +381,7 @@ export function useTransformGizmo(context: {
     event.preventDefault()
     event.stopImmediatePropagation()
     if (group.length) { clearGroup(true); return }
-    if (painted && !hadPosition)
-      painted.setAttribute('style', restore)
-    else if (painted)
-      paint(startBox, originalRotate)
+    if (painted) painted.setAttribute('style', restore)
 
     armed.value = false
     active.value = false
@@ -428,26 +392,18 @@ export function useTransformGizmo(context: {
     painted = null
   }, { capture: true })
 
-  onDomEvent(window, 'pointercancel', () => { if (group.length) clearGroup(true) })
-
-  /**
-   * The element Slidev positions for a wrapped block, if it is on screen.
-   *
-   * `<v-drag>` renders a container around the block and puts `position:
-   * absolute` and the coordinates on that. Painting the block instead left the
-   * slide showing the old position while the file held the new one, and
-   * measuring the block instead squeezed the container to the block's width,
-   * which wrapped the text onto a second line.
-   */
-  function positionedWrapper(el: HTMLElement): HTMLElement | null {
-    let node: HTMLElement | null = el.parentElement
-    for (let depth = 0; node && depth < 3; depth++) {
-      if (getComputedStyle(node).position === 'absolute')
-        return node
-      node = node.parentElement
-    }
-    return null
-  }
+  onDomEvent(window, 'pointercancel', () => {
+    if (group.length) { clearGroup(true); return }
+    if (!armed.value) return
+    if (painted) painted.setAttribute('style', restore)
+    armed.value = false
+    active.value = false
+    guides.value = []
+    preview.value = null
+    gesture = null
+    target = null
+    painted = null
+  })
 
   /**
    * Keeps a sliver of the element on the canvas. An element dropped entirely
@@ -465,20 +421,7 @@ export function useTransformGizmo(context: {
   }
 
   function paint(box: Box, rotate: number) {
-    // A rebuild can land in the middle of a gesture, from an autosave or from
-    // the author editing the file in their editor. The painted node is then
-    // detached and the element stops following the pointer, so it is picked up
-    // again from the live selection.
-    if (painted && !document.contains(painted)) {
-      const current = context.getTarget()
-      const live = current && (wrapped ? positionedWrapper(current.el) ?? current.el : current.el)
-      painted = live && document.contains(live) ? live : null
-      if (painted)
-        restore = painted.getAttribute('style') ?? ''
-    }
-
-    if (!painted)
-      return
+    if (!painted || !document.contains(painted)) return
 
     // The box is in slide coordinates, which is what the gesture, the guides
     // and the snapping all work in. What is painted has to be in the
@@ -490,15 +433,16 @@ export function useTransformGizmo(context: {
     painted.style.left = `${box.x - origin.x}px`
     painted.style.top = `${box.y - origin.y}px`
     painted.style.width = `${box.w}px`
-    if (!autoHeight)
+    if (!autoHeight || gesture?.type === 'resize' && /[ns]/.test(gesture.handle))
       painted.style.height = `${box.h}px`
     painted.style.transform = rotate ? `rotate(${rotate}deg)` : ''
     painted.style.transformOrigin = 'center center'
   }
 
-  function collectOthers(self: HTMLElement, no: number): Box[] {
-    return mappedElements(no)
-      .filter(el => el !== self && !el.contains(self) && !self.contains(el))
+  function collectOthers(selected: HTMLElement[], no: number): Box[] {
+    const content = context.getContent()
+    const elements = new Set(mappedElements(no).map(el => geometryElement(describeTarget(el, no, content), content)))
+    return [...elements].filter(el => !selected.some(self => el === self || el.contains(self) || self.contains(el)))
       .map(el => canvas.boxOf(el))
   }
 
@@ -525,7 +469,7 @@ const MIN_SIZE = 16
  * minimum, or holding Shift to keep the ratio, slid the element sideways
  * instead of resizing it in place.
  */
-export function resize(box: Box, handle: ResizeHandle, dx: number, dy: number, keepRatio: boolean): Box {
+export function resize(box: Box, handle: ResizeHandle, dx: number, dy: number, keepRatio: boolean, rotate = 0): Box {
   const right = box.x + box.w
   const bottom = box.y + box.h
 
@@ -558,10 +502,15 @@ export function resize(box: Box, handle: ResizeHandle, dx: number, dy: number, k
     h = Math.max(MIN_SIZE, h)
   }
 
+  const x = handle.includes('w') ? right - w : box.x
+  const y = handle.includes('n') ? bottom - h : box.y
+  if (!rotate) return { x, y, w, h }
+  const dxCentre = x + w / 2 - box.x - box.w / 2
+  const dyCentre = y + h / 2 - box.y - box.h / 2
+  const a = rotate * Math.PI / 180
   return {
-    x: handle.includes('w') ? right - w : box.x,
-    y: handle.includes('n') ? bottom - h : box.y,
-    w,
-    h,
+    x: box.x + box.w / 2 + dxCentre * Math.cos(a) - dyCentre * Math.sin(a) - w / 2,
+    y: box.y + box.h / 2 + dxCentre * Math.sin(a) + dyCentre * Math.cos(a) - h / 2,
+    w, h,
   }
 }

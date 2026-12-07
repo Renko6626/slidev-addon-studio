@@ -33,6 +33,7 @@ let propKey: string | null = null
 let originalText = ''
 let editable: HTMLElement | null = null
 let original = ''
+let originalSource = ''
 let originalEditable: string | null = null
 let originalSpellcheck = true
 let originalClass: string | null = null
@@ -50,9 +51,14 @@ function releaseSurface() {
   if (originalEditable === null) editable.removeAttribute('contenteditable')
   else editable.setAttribute('contenteditable', originalEditable)
   editable.spellcheck = originalSpellcheck
-  if (originalClass === null) editable.removeAttribute('class')
-  else editable.setAttribute('class', originalClass)
-  editable.innerHTML = original
+  const rendered = editable.isConnected && selection.value?.el === editable
+    && selection.value.sourceSnapshot === studio.content() && originalSource !== studio.content()
+  if (rendered) editable.classList.remove('studio-editing')
+  else {
+    if (originalClass === null) editable.removeAttribute('class')
+    else editable.setAttribute('class', originalClass)
+    editable.innerHTML = original
+  }
   editable = null
 }
 
@@ -68,6 +74,7 @@ function release() {
 function capture(element: HTMLElement) {
   editable = element
   original = element.innerHTML
+  originalSource = studio.content()
   originalEditable = element.getAttribute('contenteditable')
   originalSpellcheck = element.spellcheck
   originalClass = element.getAttribute('class')

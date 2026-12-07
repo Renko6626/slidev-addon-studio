@@ -5,6 +5,7 @@ import { createTextEditor, applyTextCommand, prepareTextHTML, readTextFormat } f
 import { useTextEditor } from '../client/composables/useTextEditor'
 import { editing, selection } from '../client/state'
 import type { StudioTarget } from '../client/types'
+import { readDrag, writeDrag } from '../client/md/drag'
 import { readEditableText, writeEditableText } from '../client/text/source'
 
 const editors: ReturnType<typeof createTextEditor>[] = []
@@ -443,4 +444,15 @@ it('applies background colour and links', () => {
   e.commands.selectAll()
   applyTextCommand(e, 'unlink')
   expect(e.getHTML()).not.toContain('<a')
+})
+
+it('keeps new lines inside a positioned native text object', () => {
+  const pos = { x: 10, y: 20, w: 200, h: null, rotate: 0 }
+  const content = writeDrag('# Hello', [0, 1], pos)
+  const target = { ...nativeTarget('# Hello', 'h1', 'Hello'), positioned: true, range: [2, 3] as [number, number] }
+  const source = readEditableText(content, target)!
+  const result = writeEditableText(content, source, '<p>Hello</p><p><strong>New line</strong></p>')
+  expect(rendered(result.content).querySelector('v-drag > h1')?.innerHTML).toBe('Hello<br><strong>New line</strong>')
+  expect(rendered(result.content).querySelector('v-drag')?.children).toHaveLength(1)
+  expect(readDrag(result.content, result.range)?.pos).toEqual(pos)
 })

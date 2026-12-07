@@ -1,6 +1,7 @@
 import { effectScope, nextTick, ref } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import { tagSignature } from '../shared/signature'
+import { readDrag } from '../client/md/drag'
 import { readTable } from '../client/md/table'
 
 vi.mock('@slidev/client/logic/contextMenu.ts', () => ({ openContextMenu: () => {} }))
@@ -25,6 +26,8 @@ class SlideElement extends EventTarget {
     super()
     const tag = source.match(/^<(\w+)/)![1]
     this.tagName = tag.toUpperCase()
+    const pos = readDrag(source, [0, 1])?.pos
+    if (pos?.rotate) this.style.transform = `rotate(${pos.rotate}deg)`
     this.dataset = { studioSrc: `${line},${line + 1}`, studioKind: 'html', studioTag: tag, studioSig: tagSignature(source.slice(0, source.indexOf('>') + 1)) }
   }
   closest(selector: string) { return selector.includes('[data-studio-src]') ? this : null }
@@ -33,8 +36,8 @@ class SlideElement extends EventTarget {
     const left = this.dataset.studioSrc?.startsWith('0,') ? 10 : 200
     return { left, top: 20, width: 100, height: 80, right: left + 100, bottom: 100 }
   }
-  getAttribute() { return '' }
-  setAttribute() {}
+  getAttribute() { return JSON.stringify(this.style) }
+  setAttribute(_name: string, value: string) { this.style = JSON.parse(value || '{}') }
 }
 
 const a = '<img v-drag="[10,20,100,80]" src="/a.png" />'
@@ -83,7 +86,19 @@ function setup(firstSource = a, remove?: (next: string) => void) {
     } as any,
     getTarget: () => selection.value, getTargets: () => selectedTargets.value, getContent: () => source.value, getNo: () => 1,
     baseline: () => ({ no: 1, base: { filepath: 'slides.md', index: 0, raw: source.value } }),
-    commit: async (next, _label, options) => { const token = select.beginWrite(next); source.value = next; writes++; await select.finishWrite(token, options?.keepSelection) },
+    commit: async (next, _label, options) => {
+      const token = select.beginWrite(next)
+      source.value = next
+      writes++
+      // Slidev remounts the page after changing its Markdown.
+      host.elements = host.elements.map(el => {
+        const line = Number(el.dataset.studioSrc.split(',')[0])
+        const replacement = new SlideElement(line, next.split('\n')[line])
+        replacement.dataset.studioKind = el.dataset.studioKind
+        return replacement
+      })
+      await select.finishWrite(token, options)
+    },
     selectThrough: select.selectThrough,
     onDoubleClick: event => select.editOnPointer(event),
   }))!
@@ -138,12 +153,15 @@ it('does not swallow a quick drag of another object near the previous click', ()
   expect(s.content().split('\n')[0]).toBe(a)
 })
 
-it('allows consecutive drags from the same position instead of treating them as double clicks', () => {
+it('allows consecutive drags after HMR instead of treating them as double clicks', async () => {
   const s = setup()
   for (let i = 0; i < 2; i++) {
-    s.pointer('pointerdown')
-    s.pointer('pointermove', s.first, 70 + i * 10, 60)
-    s.pointer('pointerup')
+    const el = host.elements[0]
+    s.pointer('pointerdown', el)
+    s.pointer('pointermove', el, 70 + i * 10, 60)
+    s.pointer('pointerup', el)
+    await vi.waitFor(() => expect(busy.value).toBe(false))
+    expect(selection.value?.el).toBe(host.elements[0])
   }
   expect(s.writes()).toBe(2)
 })
@@ -241,7 +259,8 @@ it('Shift-selects independent text objects and moves the selection with one writ
   expect(s.content()).toContain('v-drag="[50,40,100,NaN]"')
   expect(s.content()).toContain('v-drag="[50,40,100,80]"')
   expect(s.writes()).toBe(1)
-  s.select.select(s.first)
+  await vi.waitFor(() => expect(busy.value).toBe(false))
+  s.select.select(host.elements[0])
   expect(selectedTargets.value).toHaveLength(1)
 })
 

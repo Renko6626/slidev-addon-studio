@@ -1,9 +1,11 @@
-import type { SourceRange, StudioTarget } from '../types'
+import type { SourceRange, StudioTarget, TargetKind } from '../types'
 import type { BlockShape } from '../md/inline'
 import { blockShape, canEditVisually, serialiseInline } from '../md/inline'
 import { readTextContent, replaceTextContent } from '../md/elements'
 import { getBlock, replaceBlock } from '../md/lines'
 import { findAttr, opensWithTag, writeAttr } from '../md/tags'
+import { readDrag } from '../md/drag'
+import { t } from '../i18n'
 import { prepareTextHTML } from './editor'
 
 const PARAGRAPH_STYLES = ['text-align', 'line-height', 'margin-left', 'margin-top', 'margin-bottom']
@@ -17,11 +19,12 @@ export interface EditableTextSource {
   opening: string
   closing: string
   markdown?: BlockShape
+  wrapped?: boolean
   /** Root paragraph styles which were handed to the editor, not theme CSS. */
   paragraphStyles: Record<string, string>
 }
 
-export interface TextReplacement { content: string, block: string, range: SourceRange, tag?: string }
+export interface TextReplacement { content: string, block: string, range: SourceRange, kind: TargetKind, tag?: string }
 
 /** Read authored HTML directly; rendered components cannot stand in for source. */
 export function readEditableText(content: string, target: StudioTarget): EditableTextSource | null {
@@ -33,6 +36,7 @@ export function readEditableText(content: string, target: StudioTarget): Editabl
     return html !== null && prepareTextHTML(html) !== null
       ? { kind: 'box', range, html, tag: 'div', opening: '', closing: '', paragraphStyles: {} } : null
   }
+  const wrapped = readDrag(content, range)?.via === 'wrapper'
   const block = getBlock(content, range)
   if (block.includes('{{')) return null
   const opening = opensWithTag(block)
@@ -59,7 +63,7 @@ export function readEditableText(content: string, target: StudioTarget): Editabl
     editorRoot.innerHTML = inner
     const html = editorRoot.outerHTML
     if (prepareTextHTML(html) === null) return null
-    return { kind: 'native', range, html, tag, opening: block.slice(0, opening.end), closing: block.slice(end.index), paragraphStyles: styles }
+    return { kind: 'native', range, html, tag, wrapped, opening: block.slice(0, opening.end), closing: block.slice(end.index), paragraphStyles: styles }
   }
   if (!['heading', 'paragraph', 'list'].includes(target.kind)) return null
   const shape = blockShape(block)
@@ -72,7 +76,7 @@ export function readEditableText(content: string, target: StudioTarget): Editabl
     for (const attr of [...el.attributes]) if (attr.name.startsWith('data-studio-')) el.removeAttribute(attr.name)
   const html = shape.kind === 'list' ? copy.outerHTML : `<p>${copy.innerHTML}</p>`
   if (prepareTextHTML(html) === null) return null
-  return { kind: 'native', range, html, tag, opening: `<${tag}>`, closing: `</${tag}>`, markdown: shape, paragraphStyles: {} }
+  return { kind: 'native', range, html, tag, wrapped, opening: `<${tag}>`, closing: `</${tag}>`, markdown: shape, paragraphStyles: {} }
 }
 
 function rootOpening(source: EditableTextSource, node: HTMLElement, tag: string) {
@@ -113,7 +117,7 @@ export function writeEditableText(content: string, source: EditableTextSource, h
     const next = replaceTextContent(content, source.range, html)
     const previous = readTextContent(content, source.range) ?? ''
     const range: SourceRange = [source.range[0], source.range[1] + html.split('\n').length - previous.split('\n').length]
-    return { content: next, block: getBlock(next, range), range, tag: 'div' }
+    return { content: next, block: getBlock(next, range), range, kind: 'html', tag: 'div' }
   }
   const root = document.createElement('div')
   root.innerHTML = html
@@ -121,6 +125,15 @@ export function writeEditableText(content: string, source: EditableTextSource, h
   if (!nodes.length || nodes.some(node => !['P', 'UL', 'OL'].includes(node.tagName)))
     throw new Error('Unsupported rich-text block')
   const first = nodes[0]
+  if (source.wrapped && nodes.length > 1) {
+    // Position belongs to one block. Preserve line breaks inside it instead
+    // of generating independently selectable siblings in the same wrapper.
+    if (nodes.some(node => node.tagName !== 'P'
+      || PARAGRAPH_STYLES.some(key => paragraphValue(node, key) !== paragraphValue(first, key))))
+      throw new Error(t('positionedTextSingleBlock'))
+    for (const node of nodes.slice(1)) first.append(document.createElement('br'), ...node.childNodes)
+    nodes.splice(1)
+  }
   if (source.markdown && nodes.length === 1 && first.tagName === 'P'
     && !PARAGRAPH_STYLES.some(key => paragraphValue(first, key))) {
     const text = serialiseInline(first)
@@ -130,7 +143,7 @@ export function writeEditableText(content: string, source: EditableTextSource, h
       && (source.markdown.kind === 'heading' || !/^(?:[\s+*>`~:|=\-]|\d+[.)]\s)/.test(text))
     if (safe && !text.includes('{{')) {
       const written = (source.markdown.kind === 'list' ? '' : source.markdown.prefix) + text
-      return { content: replaceBlock(content, source.range, written), block: written, range: [source.range[0], source.range[0] + written.split('\n').length] }
+      return { content: replaceBlock(content, source.range, written), block: written, range: [source.range[0], source.range[0] + written.split('\n').length], kind: source.markdown.kind === 'heading' ? 'heading' : 'paragraph' }
     }
   }
   const blocks = nodes.map((node, index) => {
@@ -153,7 +166,7 @@ export function writeEditableText(content: string, source: EditableTextSource, h
   })
   const written = blocks.join('\n\n').replace(/\{\{/g, '&#123;&#123;')
   const tag = opensWithTag(blocks[0])?.name
-  return { content: replaceBlock(content, source.range, written), block: written, range: [source.range[0], source.range[0] + blocks[0].split('\n').length], tag }
+  return { content: replaceBlock(content, source.range, written), block: written, range: [source.range[0], source.range[0] + blocks[0].split('\n').length], kind: 'html', tag }
 }
 
 /** A list item edits its mapped list, following the existing inline editor scope. */
