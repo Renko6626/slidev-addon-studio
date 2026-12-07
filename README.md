@@ -18,8 +18,7 @@ Git services and a workbench are not required.
 
 Studio addon `0.5.5` adds guarded source writes, page recovery, and local asset references and replacement. See the [addon release notes](docs/releases/0.5.5.md).
 
-- **Stable Windows x64:** [Desktop 0.5.4](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.4) remains Latest and is the version offered by the desktop update checker.
-- **Pre-release:** [Desktop 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) bundles the published addon `0.5.5` in both Windows x64 ZIPs. Choose the lightweight ZIP for online setup or the full ZIP for offline setup of the standard project. Windows hands-on acceptance is pending; see the [validation record](docs/status.md).
+- **Stable Windows x64 (Latest):** [Desktop 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) bundles the published addon `0.5.5` in both Windows x64 ZIPs and is offered by the desktop update checker. Choose the lightweight ZIP for online setup or the full ZIP for offline setup of the standard project. See the [validation record](docs/status.md).
 
 Extract the whole ZIP to a writable folder and run `Slidev Studio.exe`. Existing projects keep their pinned addon; use **File → Check Studio updates** to upgrade.
 

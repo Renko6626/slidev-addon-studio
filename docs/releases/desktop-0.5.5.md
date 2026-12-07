@@ -1,4 +1,4 @@
-# Slidev Studio 客户端 0.5.5（预发布）
+# Slidev Studio 客户端 0.5.5
 
 Windows x64 轻量版与完整离线版均内置已发布的 Studio addon 0.5.5。可联网安装依赖时选轻量版；需离线新建标准工程时选完整版。完整解压到可写目录，运行 `Slidev Studio.exe`。已有工程不会自动升级，可在“文件 → 检查 Studio 更新”更新编辑器。
 
@@ -7,4 +7,4 @@ Windows x64 轻量版与完整离线版均内置已发布的 Studio addon 0.5.5�
 
 本地验证：558 项测试通过，1 项可选 HTTP QA 跳过；TypeScript、Vue 类型检查和当前源码示例构建（`check-deck-build.mjs`）通过。真实 Slidev 52.19.0 工程已验证保存、冲突拒写、删页恢复、取消隐藏、素材原位替换、冷重开和静态构建。
 
-桌面 0.5.5 保持 Pre-release，Windows 实机验收待确认。稳定版仍为 [Desktop 0.5.4](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.4)。
+本版已设为稳定版（Latest），客户端自动检查更新可识别 0.5.5。离线 ZIP 已在 Linux 按 Windows x64 目标通过冻结离线安装验证（719 个包，0 联网下载）。
