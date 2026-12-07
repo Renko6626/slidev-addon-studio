@@ -1,18 +1,18 @@
 # Studio 当前状态
 
-0.6.0 为本轮联合发布目标，Tauri 2 成为主力 Windows 客户端，Electron 后续单独退役。产品定位与约束见 [overall](overall.md)。
+从 0.6.0 起，Tauri 2 成为主力 Windows 客户端，Electron 后续单独退役。产品定位与约束见 [overall](overall.md)。
 
 ## Studio addon 0.6.0 与 Tauri 桌面 0.6.0
 
-- 0.6.0 源码和发布文档已准备；联合发布顺序为先发布 npm addon，再使用该精确版本构建 Tauri Windows x64 安装包及便携 ZIP，最后发布 `desktop-v0.6.0`。当前公开稳定包仍为 0.5.5。
+- [npm Studio addon 0.6.0](https://www.npmjs.com/package/@renko_1055/slidev-addon-studio/v/0.6.0) 已公开发布，registry 的 `latest` 为 0.6.0，归档 SHA-1 为 `e5cd1064573042228c4b86ac3126768dc6cebea1`。[桌面 0.6.0](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.6.0) 使用该精确版本构建。
 - 自由定位后的选区重绑、定位几何、文字编辑及撤销重做已修复；废弃动作已清理。详见[编辑器说明](releases/0.6.0.md)。
 - Windows 标准工程按盘符共享依赖；额外依赖或同盘共享目录不可用时独立安装。同盘标准工程后续可秒级复用。客户端查新优先打开 Tauri 安装包直链，编辑器更新一次确认后自动准备并重进。
-- 预发行 Tauri 构建实测 NSIS 约 30 MiB、便携 ZIP 约 44 MiB。正式包待 npm 0.6.0 发布后构建及验证。详见[桌面说明](releases/desktop-0.6.0.md)和 [Tauri 指南](../desktop-tauri/README.md)。
+- 正式 Tauri 构建实测 NSIS 30.2348 MiB、便携 ZIP 44.3554 MiB；解包核对 1,270 个资源文件、ZIP CRC、x64 主程序文件版本 0.6.0.0 及 npm addon 内容一致。详见[桌面说明](releases/desktop-0.6.0.md)和 [Tauri 指南](../desktop-tauri/README.md)。
 
 ## Studio addon 0.5.5 与 Electron 桌面 0.5.5（此前稳定版）
 
 - [Studio addon 0.5.5](https://www.npmjs.com/package/@renko_1055/slidev-addon-studio/v/0.5.5) 已通过 npm CLI 手工发布，公开 registry 的 `latest` 为 0.5.5，归档 SHA-1 为 `04b0680b7e02fc9d67ba853e406ccb11d8a27847`。[编辑器改动](releases/0.5.5.md)
-- [桌面 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) 已提升为 GitHub Latest（稳定版）。Windows x64 轻量版和完整离线版均内置上述 npm 正式包；客户端自动查新已识别 0.5.5。
+- [桌面 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) 曾提升为 GitHub Latest（稳定版）。Windows x64 轻量版和完整离线版均内置上述 npm 正式包；客户端自动查新已识别 0.5.5。
 - 本地 Vitest 558 项通过，1 项可选 HTTP QA 跳过；`tsc`、`vue-tsc` 和 `node scripts/check-deck-build.mjs` 通过。实际 Slidev 52.19.0 工程验证了写入、过期请求拒绝、删页恢复、取消隐藏、素材原位替换、冷重开及静态构建；从离线 ZIP 解出的 pnpm 和缓存按 Windows x64 目标冻结安装 719 个包、下载 0 个。[桌面说明](releases/desktop-0.5.5.md)
 
 ## 桌面及 Studio addon 0.5.4，2026-11-21

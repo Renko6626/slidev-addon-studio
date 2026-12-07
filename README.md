@@ -19,13 +19,13 @@ Git services and a workbench are not required.
 Studio addon `0.6.0` fixes free-position selection rebinding, drag geometry,
 positioned text editing and undo/redo. See the [addon release notes](docs/releases/0.6.0.md).
 
-- **Windows x64, 0.6.0:** [Tauri 2 desktop](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.6.0) is the new primary client. The NSIS installer is approximately 30 MiB (pre-release measurement), compared with the previous 159 MiB Electron online ZIP. Standard projects on the same drive share their dependencies. See the [desktop release notes](docs/releases/desktop-0.6.0.md).
+- **Windows x64, 0.6.0:** [Tauri 2 desktop](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.6.0) is the new primary client. The NSIS installer is approximately 30 MiB (30.2348 MiB measured), compared with the previous 159 MiB Electron online ZIP. Standard projects on the same drive share their dependencies. See the [desktop release notes](docs/releases/desktop-0.6.0.md).
 - The previous [Electron 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) remains available during the transition; Electron will be retired after 0.6.0.
 
 Use the NSIS installer, or extract the entire portable ZIP to a writable folder
 and run `Slidev Studio.exe` (WebView2 required). Existing projects keep their
 pinned addon; use **File → Check for editor updates** to upgrade.
-See [current status](docs/status.md) for publication progress.
+See [current status](docs/status.md) for release and validation details.
 
 To try the current source:
 

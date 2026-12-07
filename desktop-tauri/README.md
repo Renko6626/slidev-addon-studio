@@ -26,7 +26,7 @@ WebView2 must be present for the portable app; the installer can download it.
 The 0.6.0 build requires npm addon 0.6.0 to be published first. The asset names
 are `Slidev-Studio-Tauri-0.6.0-x64-setup.exe` and
 `Slidev-Studio-Tauri-0.6.0-win32-x64-online.zip`, matching the Tauri update checker.
-The installer measured about 30 MiB in pre-release testing, down from the
+The 0.6.0 installer measured 30.2348 MiB, down from the
 previous Electron online ZIP of 159 MiB. See [release notes](../docs/releases/desktop-0.6.0.md).
 
 ## Development and validation
