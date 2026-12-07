@@ -3,12 +3,14 @@ import type { Plugin } from 'vite'
 import { join, relative } from 'node:path'
 import { buildCatalog } from './catalog'
 import { readPalette } from './palette'
-import { assetRoot, listAssets, saveAsset } from './assets'
+import { assetRoot, replaceAsset, saveAsset } from './assets'
+import { assetInventory } from './asset-references'
 import { readFontCSS, saveFont, loadFontCSS } from './fonts'
 import { FONT_CSS_PATH } from '../shared/fonts'
 import { readWorkspaceContext } from './workspace'
-import { applySlideWrite } from './slide-write'
 import { applyDeckAction } from './deck'
+import { applyDeckRecovery, deckRecoveryState } from './deck-recovery'
+import { applySlideWrite } from './slide-write'
 import { exportProject, readProject } from './project'
 import { StudioError, studioErrorResponse } from '../shared/errors'
 
@@ -136,6 +138,13 @@ export function studioPlugin(options: ResolvedSlidevOptions): Plugin {
           if (route === 'slide' && req.method === 'POST') {
             result = await applySlideWrite(options, await readJson(req))
           }
+          else if (route === 'deck/recovery' && req.method === 'POST') {
+            result = await applyDeckRecovery(options, await readJson(req))
+          }
+          else if (route === 'deck/recovery' && req.method === 'GET') {
+            res.setHeader('Cache-Control', 'no-store')
+            result = deckRecoveryState(options)
+          }
           else if (route === 'deck' && req.method === 'POST') {
             const action = await readJson(req)
             result = await applyDeckAction(options, action)
@@ -155,7 +164,7 @@ export function studioPlugin(options: ResolvedSlidevOptions): Plugin {
           res.end(JSON.stringify(result))
         }
         catch (error: any) {
-          res.statusCode = error instanceof StudioError && error.code === 'sourceConflict' ? 409 : 400
+          res.statusCode = error instanceof StudioError && (error.code === 'sourceConflict' || error.code === 'assetChanged') ? 409 : 400
           res.setHeader('Content-Type', 'application/json')
           res.end(JSON.stringify(studioErrorResponse(error)))
         }
@@ -191,10 +200,13 @@ async function handle(route: string, method: string, req: any, options: Resolved
     return { ...await buildCatalog(options), palette: await readPalette(options) }
 
   if (route === 'assets' && method === 'GET')
-    return { assets: await listAssets(options), root: process.env.SLIDEV_STUDIO_ASSET_DIR ? assetRoot(options) + '/' + process.env.SLIDEV_STUDIO_ASSET_DIR : assetRoot(options) }
+    return await assetInventory(options)
 
   if (route === 'assets' && method === 'POST')
     return await saveAsset(options, await readJson(req))
+
+  if (route === 'assets/replace' && method === 'POST')
+    return await replaceAsset(options, await readJson(req))
 
   if (route === 'fonts' && method === 'GET')
     return { css: await readFontCSS(options) }

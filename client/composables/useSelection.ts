@@ -21,6 +21,7 @@ export function useSelection(
   content: () => string,
   remove?: (next: string, label: ActionLabel) => Promise<void>,
   startMove?: (event: PointerEvent) => void,
+  canEditObject: () => boolean = () => true,
 ) {
   const { targetFrom, targetFromPoint, throughChrome } = createTargetResolver(no, content)
   function rememberField(target: StudioTarget, node: EventTarget | null) {
@@ -291,6 +292,7 @@ export function useSelection(
       invalidateSelection()
       return
     }
+    if (!canEditObject()) return
     if (tableSelection) {
       const source = content()
       const { table, unparsed } = readTable(source, target.range)

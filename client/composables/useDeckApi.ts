@@ -1,10 +1,11 @@
-import type { DeckBaseline } from '../../shared/write-baseline'
+import type { DeckBaseline, WriteBaseline } from '../../shared/write-baseline'
+import type { DeckRecoveryResult, DeckRecoveryState } from '../../shared/deck-recovery'
 import { t } from '../i18n'
 import { serverErrorText } from '../i18n/errors'
 import type { StudioAsset } from '../types'
 import { busy, reportError } from '../state'
 import { trackProjectWrite } from '../project-save'
-import { assetKind, assetLimitMiB } from '../../shared/assets'
+import { assetKind, assetLimitMiB, type AssetInventory, type AssetInventoryEntry } from '../../shared/assets'
 import type { FontUpload } from '../../shared/fonts'
 import { FONT_LIMIT_MIB, isFontFile } from '../../shared/fonts'
 
@@ -19,8 +20,8 @@ import { FONT_LIMIT_MIB, isFontFile } from '../../shared/fonts'
 
 const BASE = `${import.meta.env.BASE_URL}@studio/`
 
-async function request<T>(route: string, init?: RequestInit): Promise<T | null> {
-  busy.value = true
+async function request<T>(route: string, init?: RequestInit, displayBusy = true): Promise<T | null> {
+  if (displayBusy) busy.value = true
   try {
     const response = await fetch(BASE + route, init)
     const body = await response.json()
@@ -33,7 +34,7 @@ async function request<T>(route: string, init?: RequestInit): Promise<T | null> 
     return null
   }
   finally {
-    busy.value = false
+    if (displayBusy) busy.value = false
   }
 }
 
@@ -56,6 +57,9 @@ export interface DeckResult {
 }
 
 export const deckApi = {
+  recovery: () => request<DeckRecoveryState>('deck/recovery', { cache: 'no-store' }, false),
+  restore: (base: WriteBaseline) => post<DeckRecoveryResult>('deck/recovery', { action: 'restore', base }),
+  unhide: (base: WriteBaseline) => post<DeckRecoveryResult>('deck/recovery', { action: 'unhide', base }),
   insert: (after: number, base: DeckBaseline, content?: string, frontmatter?: string) =>
     post<DeckResult>('deck', { action: 'insert', after, base, content, frontmatter }),
   duplicate: (no: number, base: DeckBaseline) => post<DeckResult>('deck', { action: 'duplicate', no, base }),
@@ -64,8 +68,9 @@ export const deckApi = {
 }
 
 export const assetApi = {
-  list: () => request<{ assets: StudioAsset[], root: string }>('assets'),
+  list: () => request<AssetInventory>('assets'),
   upload: (name: string, data: string, dir?: string) => post<StudioAsset>('assets', { name, data, dir }),
+  replace: (asset: AssetInventoryEntry, name: string, data: string) => post<StudioAsset>('assets/replace', { url: asset.url, revision: asset.revision, name, data }),
 }
 
 export const fontApi = {

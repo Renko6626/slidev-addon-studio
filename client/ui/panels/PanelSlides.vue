@@ -4,6 +4,7 @@ import { useNav } from '@slidev/client'
 import { useLocalStorage } from '@vueuse/core'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useElementSize } from '@vueuse/core'
+import { useDeckRecovery } from '../../composables/useDeckRecovery'
 import { useDeckActions } from '../../composables/useDeckActions'
 import { onDomEvent } from '../../composables/useDomEvent'
 import { busy, editing, library } from '../../state'
@@ -14,6 +15,17 @@ import StudioIcon from '../parts/StudioIcon.vue'
 const studio = useStudio()
 const nav = useNav()
 const { duplicate, remove, move, baseline } = useDeckActions()
+const recovery = useDeckRecovery()
+const recoveryOpen = ref(false)
+
+function toggleRecovery() {
+  recoveryOpen.value = !recoveryOpen.value
+  if (recoveryOpen.value) void recovery.refresh()
+}
+
+watch(() => nav.slides.value, () => {
+  if (recoveryOpen.value) void recovery.refresh()
+})
 const slides = computed(() => nav.slides.value)
 const showThumbnails = useLocalStorage('slidev-studio:slide-thumbnails', true)
 const list = ref<HTMLElement | null>(null)
@@ -98,8 +110,50 @@ onDomEvent(window, 'dragend', () => {
         </span>
       </div>
     </div>
+    <div class="studio-page-recovery">
+      <button class="studio-button" :aria-expanded="recoveryOpen" @click="toggleRecovery">
+        {{ t('showPageRecovery') }} {{ recoveryOpen ? '▴' : '▾' }}
+      </button>
+      <div v-if="recoveryOpen" class="studio-page-recovery__contents">
+        <button class="studio-button" :disabled="recovery.loading.value || busy || editing" @click="recovery.refresh">
+          {{ t('refreshPageRecovery') }}
+        </button>
+        <template v-if="recovery.state.value.deleted">
+          <span class="studio-page-recovery__title" :title="recovery.state.value.deleted.filepath">{{ recovery.state.value.deleted.title || t('untitled') }}</span>
+          <button class="studio-button" :disabled="busy || editing" @click="recovery.restore(recovery.state.value.deleted)">
+            {{ t('restoreDeletedSlide') }}
+          </button>
+          <details class="studio-deleted-source">
+            <summary>{{ t('deletedSlideSource') }}</summary>
+            <code>{{ recovery.state.value.deleted.filepath }}:{{ recovery.state.value.deleted.line }}</code>
+            <p class="studio-hint">{{ t('deletedSlideSourceHint') }}</p>
+            <textarea readonly spellcheck="false" :aria-label="t('deletedSlideSource')" :value="recovery.state.value.deleted.raw" />
+          </details>
+        </template>
+        <strong v-if="recovery.state.value.hidden.length">{{ t('hiddenSlides') }}</strong>
+        <div v-for="page in recovery.state.value.hidden" :key="page.filepath + ':' + page.index" class="studio-page-recovery__row">
+          <span class="studio-page-recovery__title">
+            {{ page.title || t('untitled') }}
+            <code :title="page.filepath + ':' + page.line">{{ page.filepath.split(/[\\/]/).pop() }}:{{ page.line }}</code>
+          </span>
+          <button class="studio-button" :disabled="busy || editing" @click="recovery.unhide(page)">{{ t('unhideSlide') }}</button>
+        </div>
+        <span v-if="!recovery.loading.value && !recovery.state.value.deleted && !recovery.state.value.hidden.length">{{ t('noRecoverableSlides') }}</span>
+      </div>
+    </div>
     <div class="studio-filmstrip__footer">
       <button class="studio-button" :title="t('pagePresetsHint')" :disabled="busy || editing" @click="library = library === 'pagePresets' ? null : 'pagePresets'"><StudioIcon name="plus" />{{ t('newSlide') }} ▾</button>
     </div>
   </div>
 </template>
+
+<style scoped>
+.studio-page-recovery { padding: 8px 12px; border-top: 1px solid var(--studio-border); }
+.studio-page-recovery > button { width: 100%; justify-content: center; }
+.studio-page-recovery__contents { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; max-height: 180px; overflow: auto; }
+.studio-page-recovery__row { display: flex; align-items: center; gap: 6px; }
+.studio-page-recovery__title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.studio-page-recovery__title code { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+.studio-deleted-source { overflow-wrap: anywhere; }
+.studio-deleted-source textarea { width: 100%; min-height: 6em; }
+</style>

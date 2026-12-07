@@ -1,62 +1,94 @@
 import type { ResolvedSlidevOptions } from '@slidev/types'
 import { Buffer } from 'node:buffer'
-import { mkdir, readdir, stat, writeFile } from 'node:fs/promises'
-import { basename, extname, join, resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { accessSync, chmodSync, constants, lstatSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
+import { basename, extname, join } from 'node:path'
 import { StudioError } from '../shared/errors'
 import { assetKind, assetLimitMiB } from '../shared/assets'
 import type { AssetKind } from '../shared/assets'
 
-/**
- * The asset drawer is backed by the deck's own `public/` directory, so an
- * image dropped onto a slide becomes a normal file the user can commit, and
- * the slide references it with a plain `/file.png` URL.
- */
-
+/** Assets live in the deck's own public directory. */
 export interface AssetEntry {
-  /** URL to use inside a slide. */
   url: string
   name: string
   size: number
   kind: AssetKind
+  revision: string
 }
 
-/** Where `public/` resolves to, which is the deck's directory, not the repo root. */
 export function assetRoot(options: ResolvedSlidevOptions) {
   return join(options.userRoot, 'public')
 }
 
+function unsafeAsset(): never {
+  throw new StudioError('assetUnsafePath', 'Asset path is not a regular file inside the project public directory.')
+}
+
+/** Resolve the trusted root and walk only real directories; never follow a
+ * symlink in public/ or any of the target's intermediate path segments. */
+function publicDirectory(options: ResolvedSlidevOptions, parts: string[], create = false): string {
+  let directory = realpathSync(options.userRoot)
+  if (!lstatSync(directory).isDirectory()) unsafeAsset()
+  for (const part of ['public', ...parts]) {
+    directory = join(directory, part)
+    if (create) {
+      try { mkdirSync(directory) }
+      catch (error: any) { if (error.code !== 'EEXIST') throw error }
+    }
+    const info = lstatSync(directory)
+    if (info.isSymbolicLink() || !info.isDirectory()) unsafeAsset()
+  }
+  return directory
+}
+
+function fileVersion(file: string) {
+  const info = lstatSync(file, { bigint: true })
+  if (!info.isFile() || info.isSymbolicLink()) unsafeAsset()
+  return { size: Number(info.size), revision: [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(':') }
+}
+
 export async function listAssets(options: ResolvedSlidevOptions): Promise<AssetEntry[]> {
-  const root = assetRoot(options)
   const assets: AssetEntry[] = []
-
-  let entries: Awaited<ReturnType<typeof readdir>>
-  try {
-    entries = await readdir(root, { withFileTypes: true, recursive: true }) as any
+  try { publicDirectory(options, []) }
+  catch (error: any) {
+    if (error.code === 'ENOENT') return assets
+    throw error
   }
-  catch {
-    return assets
+  async function walk(parts: string[]) {
+    const directory = publicDirectory(options, parts)
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (entry.isDirectory()) await walk([...parts, entry.name])
+      else if (entry.isFile()) {
+        const kind = assetKind(entry.name)
+        if (!kind) continue
+        const fields = fileVersion(join(publicDirectory(options, parts), entry.name))
+        assets.push({ url: assetUrl([...parts, entry.name].join('/')), name: entry.name, kind, ...fields })
+      }
+    }
   }
-
-  for (const entry of entries as any[]) {
-    if (!entry.isFile())
-      continue
-    const kind = assetKind(entry.name)
-    if (!kind)
-      continue
-    const full = resolve(entry.parentPath ?? root, entry.name)
-    const url = assetUrl(full.slice(root.length + 1))
-    assets.push({ url, name: entry.name, size: (await stat(full)).size, kind })
-  }
-
-  return assets.sort((a, b) => a.name.localeCompare(b.name))
+  await walk([])
+  return assets.sort((a, b) => a.name.localeCompare(b.name) || a.url.localeCompare(b.url))
 }
 
 export interface UploadPayload {
   name: string
-  /** Base64 payload, with or without a `data:` prefix. */
+  /** Base64 payload, with or without a data: prefix. */
   data: string
-  /** Optional sub-directory inside `public/`. */
   dir?: string
+}
+
+function decodeAsset(data: string, limit: number, strict = false) {
+  if (typeof data !== 'string') throw new StudioError('assetInvalidData', 'Invalid asset data.')
+  const base64 = data.includes(',') ? data.slice(data.indexOf(',') + 1) : data
+  if (base64.length > Math.ceil(limit * 1024 * 1024 / 3) * 4)
+    throw new StudioError('assetTooLarge', `File is larger than ${limit} MiB`, { size: limit })
+  if (strict && (!base64 || base64.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(base64) || !/^[^=]+={0,2}$/.test(base64)))
+    throw new StudioError('assetInvalidData', 'Invalid asset data.')
+  const buffer = Buffer.from(base64, 'base64')
+  if (buffer.byteLength > limit * 1024 * 1024)
+    throw new StudioError('assetTooLarge', `File is larger than ${limit} MiB`, { size: limit })
+  return buffer
 }
 
 export async function saveAsset(options: ResolvedSlidevOptions, payload: UploadPayload): Promise<AssetEntry> {
@@ -72,29 +104,76 @@ export async function saveAsset(options: ResolvedSlidevOptions, payload: UploadP
 export async function savePublicFile(options: ResolvedSlidevOptions, payload: UploadPayload, directory: string, limit: number) {
   const file = basename(payload.name.replace(/\\/g, '/')).replace(/[ .]+$/, '')
   const ext = extname(file).toLowerCase()
-
-  const base64 = payload.data.includes(',') ? payload.data.slice(payload.data.indexOf(',') + 1) : payload.data
-  const buffer = Buffer.from(base64, 'base64')
-  if (buffer.byteLength > limit * 1024 * 1024)
-    throw new StudioError('assetTooLarge', `File is larger than ${limit} MiB`, { size: limit })
-
-  const publicRoot = assetRoot(options)
+  const buffer = decodeAsset(payload.data, limit)
   const dir = sanitizeSegment(directory)
-  const targetDir = dir ? join(publicRoot, dir) : publicRoot
-  await mkdir(targetDir, { recursive: true })
-
-  const name = await uniqueName(targetDir, sanitizeFileName(file, ext))
-  await writeFile(join(targetDir, name), buffer)
-
-  return {
-    url: assetUrl([dir, name].filter(Boolean).join('/')),
-    name,
-    size: buffer.byteLength,
+  const parts = dir ? dir.split('/') : []
+  const targetDir = publicDirectory(options, parts, true)
+  const sanitized = sanitizeFileName(file, ext)
+  const stem = sanitized.slice(0, sanitized.length - ext.length)
+  for (let counter = 0; ; counter++) {
+    const name = counter ? `${stem}-${counter}${ext}` : sanitized
+    const path = join(targetDir, name)
+    try { writeFileSync(path, buffer, { flag: 'wx' }) }
+    catch (error: any) {
+      if (error.code === 'EEXIST') continue
+      throw error
+    }
+    return { url: assetUrl([...parts, name].join('/')), name, ...fileVersion(path) }
   }
 }
 
+export interface ReplaceAssetPayload {
+  url: string
+  revision: string
+  name: string
+  data: string
+}
+
+/** Replace bytes without renaming the public URL. Refuse a stale inventory
+ * entry, malformed URL, linked file, or changed file before the final rename. */
+export async function replaceAsset(options: ResolvedSlidevOptions, payload: ReplaceAssetPayload): Promise<AssetEntry> {
+  const parts = assetPathParts(payload.url) ?? unsafeAsset()
+  if (!parts.length) unsafeAsset()
+  const name = parts.pop()!
+  const kind = assetKind(name)
+  if (!kind || typeof payload.name !== 'string' || extname(payload.name).toLowerCase() !== extname(name).toLowerCase())
+    throw new StudioError('assetTypeMismatch', 'Choose a replacement with the same file extension.', { type: extname(name) })
+  const changed = () => new StudioError('assetChanged', 'Asset changed since the inventory was loaded. Refresh and retry.')
+  let directory: string
+  try { directory = publicDirectory(options, parts) }
+  catch (error: any) {
+    if (error.code === 'ENOENT') throw changed()
+    throw error
+  }
+  const path = join(directory, name)
+  function verify() {
+    try {
+      if (publicDirectory(options, parts) !== directory) unsafeAsset()
+      if (fileVersion(path).revision !== payload.revision) throw changed()
+    }
+    catch (error: any) {
+      if (error.code === 'ENOENT') throw changed()
+      throw error
+    }
+  }
+  verify()
+  accessSync(path, constants.W_OK)
+  const buffer = decodeAsset(payload.data, assetLimitMiB(kind), true)
+  const temp = join(directory, `.studio-asset-${randomUUID()}.tmp`)
+  try {
+    const mode = lstatSync(path).mode & 0o777
+    writeFileSync(temp, buffer, { flag: 'wx', mode })
+    chmodSync(temp, mode)
+    verify()
+    renameSync(temp, path)
+  }
+  finally {
+    rmSync(temp, { force: true })
+  }
+  return { url: assetUrl([...parts, name].join('/')), name, kind, ...fileVersion(path) }
+}
+
 function sanitizeFileName(file: string, ext: string) {
-  // Preserve readable names; remove Windows-invalid characters and Vite URL delimiters.
   let stem = file.slice(0, file.length - ext.length)
     .replace(/[\u0000-\u001f<>:"/\\|?*#%]+/g, '-')
     .replace(/[ .]+$/, '') || 'asset'
@@ -104,36 +183,22 @@ function sanitizeFileName(file: string, ext: string) {
 }
 
 /** File names stay readable on disk; URL syntax is escaped per path segment. */
-function assetUrl(path: string) {
+export function assetUrl(path: string) {
   return `/${path.split(/[\\/]/).map(encodeURIComponent).join('/')}`
 }
 
-function sanitizeSegment(dir: string) {
-  return dir
-    .split(/[\\/]/)
-    .map(part => part.replace(/[^\w\-]+/g, ''))
-    .filter(part => part && part !== '.' && part !== '..')
-    .join('/')
-}
-
-async function uniqueName(dir: string, name: string) {
-  const ext = extname(name)
-  const stem = name.slice(0, name.length - ext.length)
-  let candidate = name
-  let counter = 1
-  while (await exists(join(dir, candidate))) {
-    candidate = `${stem}-${counter}${ext}`
-    counter += 1
-  }
-  return candidate
-}
-
-async function exists(path: string) {
+/** Accept only an absolute public URL; decode each segment exactly once. */
+export function assetPathParts(url: string): string[] | null {
+  if (typeof url !== 'string' || !url.startsWith('/') || url.startsWith('//') || /[?#\\]/.test(url))
+    return null
   try {
-    await stat(path)
-    return true
+    const parts = url.slice(1).split('/').map(decodeURIComponent)
+    return parts.every(part => part && part !== '.' && part !== '..' && !/[\/\\\u0000-\u001f<>:"|?*]/.test(part) && !/[ .]$/.test(part)) ? parts : null
   }
-  catch {
-    return false
-  }
+  catch { return null }
+}
+
+function sanitizeSegment(dir: string) {
+  return dir.split(/[\\/]/).map(part => part.replace(/[^\w\-]+/g, ''))
+    .filter(part => part && part !== '.' && part !== '..').join('/')
 }

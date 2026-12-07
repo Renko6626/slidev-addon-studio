@@ -11,6 +11,25 @@ export function pageSource(slide: SlideInfo | null) {
   }
 }
 
+/** Studio ranges start at the trimmed slide body, not at the page delimiter. */
+export function selectionSource(slide: SlideInfo | null, range: [number, number] | null) {
+  const page = pageSource(slide)
+  const source = slide?.source
+  const fallback = { file: page.file, line: page.line, exact: false }
+  if (!source || !range || !source.contentRaw || page.line === null) return fallback
+  const lines = source.raw.split(/\r?\n/)
+  let start = source.contentStart - source.start
+  if (source.frontmatterStyle === 'yaml') {
+    const opening = lines.findIndex(line => /^\s*```ya?ml/.test(line))
+    start = lines.findIndex((line, i) => i > opening && line.trim() === '```') + 1
+  }
+  while (start < lines.length && !lines[start].trim()) start++
+  const body = source.contentRaw.split(/\r?\n/)
+  if (range[0] < 0 || range[1] > body.length
+    || lines.slice(start, start + body.length).join('\n').trim() !== source.contentRaw.trim()) return fallback
+  return { file: page.file, line: page.line + start + range[0], exact: true }
+}
+
 /** Project script inventory; no page dependency inference. */
 export function projectScripts(files: ProjectFile[]): string[] {
   return files.flatMap(file => file.kind === 'directory' ? projectScripts(file.children ?? [])

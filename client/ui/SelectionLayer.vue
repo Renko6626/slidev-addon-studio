@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { capabilityLabel } from '../selection-capability'
+import { componentFieldElement } from '../component-fields'
 import { shapeHandles } from '../../shared/shapes'
 import { t, targetLabel } from '../i18n'
 import type { ResizeHandle } from '../composables/useTransformGizmo'
@@ -6,7 +8,7 @@ import { useRafFn } from '@vueuse/core'
 import { computed, ref } from 'vue'
 import { mappedElements } from '../dom'
 import { useStudio } from '../context'
-import { editing, hovered, outlineEnabled, selection, selectedTargets, marquee } from '../state'
+import { editing, hovered, outlineEnabled, selectedComponentField, selection, selectedTargets, marquee } from '../state'
 import { usesAutoHeight } from '../selection-target'
 
 /**
@@ -87,8 +89,15 @@ function rectOf(el: Element | null | undefined): Rect | null {
   }
 }
 
+const selectedFieldElement = computed(() => {
+  const target = selection.value
+  const field = selectedComponentField.value
+  return target && field?.owner === target.el ? componentFieldElement(target, field.name) : null
+})
+
 useRafFn(() => {
-  selectionRect.value = selectedTargets.value.length === 1 ? rectOf(selection.value?.el) : null
+  const field = selectedFieldElement.value
+  selectionRect.value = selectedTargets.value.length === 1 ? rectOf(field?.isConnected ? field : selection.value?.el) : null
   multipleRects.value = selectedTargets.value.length > 1 ? selectedTargets.value.map(target => rectOf(target.el)).filter((rect): rect is Rect => !!rect) : []
   hoverRect.value = hovered.value?.el === selection.value?.el ? null : rectOf(hovered.value?.el)
   outlineRects.value = outlineEnabled.value
@@ -191,7 +200,7 @@ function handleStyle(rect: Rect, handle: typeof handles[number]) {
         class="studio-badge"
         :style="{ left: `${selectionRect.left}px`, top: `${selectionRect.top - 4}px` }"
       >
-        {{ selection.positioned ? t('freeBadge', { name: targetLabel(selection) }) : targetLabel(selection) }}
+        {{ selectedComponentField?.name ?? targetLabel(selection) }} · {{ t(capabilityLabel[studio.capability()]) }}
       </div>
 
       <!--
@@ -207,34 +216,36 @@ function handleStyle(rect: Rect, handle: typeof handles[number]) {
           click landing on it can be understood as a double click on the block
           it covers, which is what the user aimed at.
         -->
-        <div
-          class="studio-move"
-          @pointerdown="studio.gizmo.startMove($event)"
-        />
+        <template v-if="studio.capability() === 'canvas'">
+          <div
+            class="studio-move"
+            @pointerdown="studio.gizmo.startMove($event)"
+          />
 
-        <div
-          v-for="handle in visibleHandles"
-          :key="handle.id"
-          class="studio-handle"
-          :style="{ left: `${handle.x * 100}%`, top: `${handle.y * 100}%`, cursor: handle.cursor }"
-          @pointerdown="studio.gizmo.startResize($event, handle.id)"
-        />
+          <div
+            v-for="handle in visibleHandles"
+            :key="handle.id"
+            class="studio-handle"
+            :style="{ left: `${handle.x * 100}%`, top: `${handle.y * 100}%`, cursor: handle.cursor }"
+            @pointerdown="studio.gizmo.startResize($event, handle.id)"
+          />
 
-        <div
-          v-for="point in shapePoints" :key="point.id"
-          class="studio-handle studio-shape-handle"
-          :class="{ 'studio-shape-handle--endpoint': point.id === 'start' || point.id === 'end' }"
-          :style="{ left: `${point.left}px`, top: `${point.top}px` }"
-          :title="t('shapeAdjust')"
-          @pointerdown="studio.shapes.startHandle($event, point.id)"
-        />
-        <div
-          v-if="studio.shapes.parameters.value?.kind !== 'line'"
-          class="studio-handle studio-handle--rotate"
-          style="left: 50%; top: -22px"
-          :title="t('rotateHint')"
-          @pointerdown="studio.gizmo.startRotate($event)"
-        />
+          <div
+            v-for="point in shapePoints" :key="point.id"
+            class="studio-handle studio-shape-handle"
+            :class="{ 'studio-shape-handle--endpoint': point.id === 'start' || point.id === 'end' }"
+            :style="{ left: `${point.left}px`, top: `${point.top}px` }"
+            :title="t('shapeAdjust')"
+            @pointerdown="studio.shapes.startHandle($event, point.id)"
+          />
+          <div
+            v-if="studio.shapes.parameters.value?.kind !== 'line'"
+            class="studio-handle studio-handle--rotate"
+            style="left: 50%; top: -22px"
+            :title="t('rotateHint')"
+            @pointerdown="studio.gizmo.startRotate($event)"
+          />
+        </template>
       </div>
     </template>
 

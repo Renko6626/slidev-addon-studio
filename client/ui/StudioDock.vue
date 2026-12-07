@@ -2,7 +2,7 @@
 import { t } from '../i18n'
 import { computed, ref } from 'vue'
 import { onDomEvent } from '../composables/useDomEvent'
-import { activePanel, dockWidth, inspectorVisible, missed, selection } from '../state'
+import { activePanel, dockWidth, inspectorVisible, missed, staleSelection, selection } from '../state'
 import PanelAnimate from './panels/PanelAnimate.vue'
 import PanelInspect from './panels/PanelInspect.vue'
 import PanelLayout from './panels/PanelLayout.vue'
@@ -19,7 +19,7 @@ const panels = {
   layers: { title: 'layers', component: PanelLayers },
   source: { title: 'sourcePanel', component: PanelSource },
 } as const
-const currentId = computed(() => activePanel.value === 'inspect' && !selection.value && !missed.value ? 'layout' : activePanel.value)
+const currentId = computed(() => activePanel.value === 'inspect' && !selection.value && !missed.value && !staleSelection.value ? 'layout' : activePanel.value)
 const current = computed(() => panels[currentId.value])
 const resizing = ref(false)
 onDomEvent<PointerEvent>(window, 'pointermove', event => {
@@ -37,7 +37,7 @@ onDomEvent(window, 'pointerup', () => (resizing.value = false))
       <button class="studio-icon-button" :title="t('hideInspector')" @click="inspectorVisible = false"><StudioIcon name="close" /></button>
     </header>
     <nav class="studio-inspector-tabs" :aria-label="t('properties')">
-      <button :disabled="!selection && !missed" :aria-pressed="currentId === 'inspect'" @click="activePanel = 'inspect'">{{ t('objectProperties') }}</button>
+      <button :disabled="!selection && !missed && !staleSelection" :aria-pressed="currentId === 'inspect'" @click="activePanel = 'inspect'">{{ t('objectProperties') }}</button>
       <button :aria-pressed="currentId === 'layout'" @click="activePanel = 'layout'">{{ t('pageSettings') }}</button>
       <button :aria-pressed="currentId === 'layers'" @click="activePanel = 'layers'">{{ t('layers') }}</button>
       <button :aria-pressed="currentId === 'animate'" @click="activePanel = 'animate'">{{ t('animate') }}</button>

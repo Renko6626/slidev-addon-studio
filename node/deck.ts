@@ -4,6 +4,7 @@ import { checkBaseline, checkedFiles, sourceConflict, writeChecked } from './wri
 import type { RawDeck } from './slide-source'
 import { joinDeck, prettifyRaw } from './slide-source'
 import { StudioError } from '../shared/errors'
+import { rememberDeletion } from './deck-recovery'
 
 /**
  * Deck-level operations: everything that changes how many slides there are or
@@ -69,6 +70,7 @@ export async function applyDeckAction(options: ResolvedSlidevOptions, payload: D
     const next = mutateSlides(deck.slides.map(s => s.raw), deck)
     const output = joinDeck(next, raw.includes('\r\n') ? '\r\n' : '\n')
     writeChecked(options, ref.filepath, raw, output, files, false)
+    return { raw, output }
   }
 
   switch (payload.action) {
@@ -103,10 +105,11 @@ export async function applyDeckAction(options: ResolvedSlidevOptions, payload: D
       assertNotHeadmatter(options, ref, 'delete')
       if (total <= 1)
         throw new StudioError('emptyDeck', 'A deck must keep at least one slide')
-      mutate(ref, (slides) => {
+      const { raw, output } = mutate(ref, (slides) => {
         slides.splice(ref.index, 1)
         return slides
       })
+      rememberDeletion(options, options.data.slides[ref.no - 1].source, raw, output)
       return { ok: true, no: Math.max(1, ref.no - 1), total: total - 1 }
     }
 

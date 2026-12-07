@@ -47,8 +47,8 @@ function undo() { return textActive.value ? studio.text.undo() : history.undo() 
 function redo() { return textActive.value ? studio.text.redo() : history.redo() }
 const title = computed(() => configs.title || configs.slidesTitle || 'Slidev Studio')
 const locked = computed(() => busy.value || editing.value || tableEditing.value || imagePending.value)
-const mapped = computed(() => !!selection.value?.range)
-const reorderable = computed(() => !!selection.value?.range && canReorder(selection.value))
+const mapped = computed(() => !!selection.value?.range && studio.capability() === 'canvas')
+const reorderable = computed(() => mapped.value && !!selection.value && canReorder(selection.value))
 const quizQuestions = computed(() => listQuestions(studio.content()).filter((item, _index, all) => item.value.question && item.value.mode && item.value.options?.length
   && all.filter(other => other.value.question === item.value.question).length === 1))
 const tabs: { id: RibbonTab, label: MessageKey }[] = [

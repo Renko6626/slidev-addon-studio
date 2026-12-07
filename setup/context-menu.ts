@@ -60,7 +60,7 @@ export default (items: ComputedRef<ContextMenuItem[]>): ComputedRef<ContextMenuI
 
     // Studio is open but nothing is selected, or the block could not be traced
     // back to the Markdown, in which case none of these could be honoured.
-    if (!studio || !target?.range) {
+    if (!studio || !target?.range || studio.capability() !== 'canvas') {
       return [close]
     }
 

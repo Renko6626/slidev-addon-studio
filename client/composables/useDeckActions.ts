@@ -1,4 +1,7 @@
 import { useNav } from '@slidev/client'
+import type { SlideInfo } from '@slidev/types'
+import type { DeckRecoveryResult } from '../../shared/deck-recovery'
+import type { WriteBaseline } from '../../shared/write-baseline'
 import { useDynamicSlideInfo } from '@slidev/client/composables/useSlideInfo.ts'
 import { until } from '@vueuse/core'
 import { t } from '../i18n'
@@ -56,8 +59,45 @@ export function useDeckActions() {
     return result
   }
 
+  async function recover(action: () => Promise<DeckRecoveryResult | null>) {
+    if (busy.value || editing.value) return
+    const result = await action()
+    if (!result) return
+    history.reset()
+    clearSelection()
+    const expected = result.source
+    if (!expected) return result // Outside the active import range; still recovered in source.
+    busy.value = true
+    try {
+      const target = await until(() => {
+        return nav.slides.value.find(({ meta: { slide } }) =>
+          slide.filepath === expected.filepath && slide.sourceIndex === expected.index
+          && slide.revision === expected.revision)
+      }).toMatch(Boolean, { timeout: 2000 })
+      if (!target) {
+        reportError(t('recoveredSlideRefresh'))
+        return result
+      }
+      const { info } = useDynamicSlideInfo(target.no)
+      const response = await fetch(`${import.meta.env.BASE_URL}__slidev/slides/${target.no}.json`, { cache: 'no-store' })
+      if (!response.ok) throw new Error(t('recoveredSlideRefresh'))
+      const fresh: SlideInfo = await response.json()
+      if (fresh.revision !== expected.revision || fresh.source?.filepath !== expected.filepath
+        || fresh.source.index !== expected.index || fresh.source.raw !== expected.raw)
+        throw new Error(t('recoveredSlideRefresh'))
+      info.value = fresh
+      await target.load()
+      await nav.go(target.no)
+    }
+    catch (error) { reportError(error) }
+    finally { busy.value = false }
+    return result
+  }
+
   return {
     baseline,
+    restore: (base: WriteBaseline) => recover(() => deckApi.restore(base)),
+    unhide: (base: WriteBaseline) => recover(() => deckApi.unhide(base)),
     add: (after: number, content?: string, frontmatter?: string) => run(() => deckApi.insert(after, baseline(after), content, frontmatter), true),
     duplicate: (no: number) => run(() => deckApi.duplicate(no, baseline(no))),
     remove: (no: number) => run(() => deckApi.remove(no, baseline(no))),

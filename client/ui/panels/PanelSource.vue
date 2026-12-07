@@ -8,7 +8,7 @@ import { useStudio } from '../../context'
 import { t } from '../../i18n'
 import { getBlock } from '../../md/lines'
 import { projectWriteError } from '../../project-save'
-import { pageSourceInfo, pageSource, projectScripts } from '../../source-context'
+import { pageSourceInfo, pageSource, projectScripts, selectionSource } from '../../source-context'
 import { busy, editing, lastCompileError, lastError, selection } from '../../state'
 import VueSource from '../parts/VueSource.vue'
 
@@ -19,7 +19,11 @@ const { components } = useCatalog()
 const { project, loading, error: projectError, refresh } = useProject(studio.save)
 onMounted(refresh)
 const page = computed(() => pageSource(info.value))
-const location = computed(() => page.value.file + (page.value.line === null ? '' : ':' + page.value.line))
+const selectedLocation = computed(() => selectionSource(info.value, selection.value?.range ?? null))
+const location = computed(() => {
+  const { file, line } = selectedLocation.value
+  return line === null ? file : file + ':' + line
+})
 const component = computed(() => components.find(item => item.name === selection.value?.tag) ?? null)
 const scripts = computed(() => projectScripts(project.value?.files ?? []))
 const diagnostic = computed(() => [lastCompileError.value, projectWriteError.value, lastError.value].filter(Boolean).join('\n\n'))
@@ -41,6 +45,7 @@ async function copy(text: string) {
 <template>
   <section class="studio-section studio-source-panel">
     <h3 class="studio-section__title">{{ t('sourceCurrentPage') }}</h3>
+    <p v-if="selectedLocation.exact" class="studio-hint">{{ t('capObjectLocation') }}</p>
     <code class="studio-source-path">{{ page.file ? location : t('sourceUnknownLocation') }}</code>
     <div class="studio-button-row">
       <button class="studio-button" :disabled="!page.markdown" @click="copy(page.markdown)">{{ t('sourceCopyMarkdown') }}</button>

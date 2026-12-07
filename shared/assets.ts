@@ -13,3 +13,37 @@ export function assetAccept(kind?: AssetKind): string {
   return (kind ? assetExtensions[kind] : Object.values(assetExtensions).flat()).join(',')
 }
 export function assetLimitMiB(kind: AssetKind): number { return kind === 'image' ? 32 : 128 }
+
+export interface AssetReference {
+  file: string
+  line: number
+  pages: number[]
+}
+
+export interface AssetInventoryEntry {
+  url: string
+  name: string
+  size: number
+  kind: AssetKind
+  /** Exact file version for a guarded replacement. */
+  revision: string
+  references: AssetReference[]
+}
+
+export interface MissingAsset {
+  url: string
+  references: AssetReference[]
+}
+
+export interface ProjectAssetReference {
+  /** Project-relative source file, outside the public asset library. */
+  path: string
+  references: AssetReference[]
+}
+
+export interface AssetInventory {
+  projectAssets: ProjectAssetReference[]
+  assets: AssetInventoryEntry[]
+  missing: MissingAsset[]
+  root: string
+}

@@ -1,4 +1,5 @@
 import type { SlideSourceBaseline } from './composables/useSlideSource'
+import type { selectionCapability } from './selection-capability'
 import type { ActionLabel } from './i18n'
 import type { InjectionKey } from 'vue'
 import type { SourceRange } from './types'
@@ -14,6 +15,7 @@ import { inject, shallowRef } from 'vue'
  * they never talk to the dev server themselves.
  */
 export interface StudioContext {
+  capability: () => ReturnType<typeof selectionCapability>
   no: () => number
   baseline: () => SlideSourceBaseline
   content: () => string

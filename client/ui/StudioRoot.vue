@@ -10,6 +10,8 @@ import { duplicateBlock, nudgeBlock } from '../actions'
 import { onDomEvent } from '../composables/useDomEvent'
 import { useSelection } from '../composables/useSelection'
 import { useSlideCanvas } from '../composables/useSlideCanvas'
+import { selectionCapability } from '../selection-capability'
+import { useCatalog } from '../composables/useCatalog'
 import { useSlideSource } from '../composables/useSlideSource'
 import { useTransformGizmo } from '../composables/useTransformGizmo'
 import { useTextEditor } from '../composables/useTextEditor'
@@ -49,6 +51,13 @@ const desktop = !!projectHost()
 const no = computed(() => nav.currentSlideNo.value)
 
 const source = useSlideSource(no)
+const { components } = useCatalog()
+const capability = computed(() => {
+  const target = selection.value
+  const component = components.find(item => item.name === target?.tag) ?? null
+  const field = selectedComponentField.value
+  return selectionCapability(target, source.content.value, component, field && field.owner === target?.el ? field.name : null, staleSelection.value)
+})
 const inlineEditor = ref<InstanceType<typeof InlineEditor> | null>(null)
 const tableEditor = ref<InstanceType<typeof TableEditorLayer> | null>(null)
 const notesEditor = ref<InstanceType<typeof StudioNotes> | null>(null)
@@ -85,7 +94,8 @@ const selectionApi = useSelection(
   () => source.content.value,
   // Deleting drops the selection outright, so there is nothing to restore.
   async (next, label) => { await source.setContent(next, label) },
-  event => gizmo.startMove(event),
+  event => { if (capability.value === 'canvas') gizmo.startMove(event) },
+  () => capability.value === 'canvas',
 )
 
 const gizmo = useTransformGizmo({
@@ -101,6 +111,7 @@ const gizmo = useTransformGizmo({
 })
 
 const context: StudioContext = {
+  capability: () => capability.value,
   baseline,
   no: () => no.value,
   content: () => source.content.value,
@@ -173,12 +184,13 @@ onDomEvent<KeyboardEvent>(document, 'keydown', (event) => {
   if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]'))
     return
 
-  if (selectedTargets.value.length === 1 && event.key === 'F2' && target.element !== 'image' && target.element !== 'shape' && !target.el.hasAttribute('data-studio-question-control') && !busy.value) {
+  if ((capability.value === 'canvas' || capability.value === 'fields') && selectedTargets.value.length === 1 && event.key === 'F2' && target.element !== 'image' && target.element !== 'shape' && !target.el.hasAttribute('data-studio-question-control') && !busy.value) {
     event.preventDefault()
     editing.value = true
     return
   }
 
+  if (capability.value !== 'canvas') return
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd') {
     event.preventDefault()
     duplicateBlock(context, target)

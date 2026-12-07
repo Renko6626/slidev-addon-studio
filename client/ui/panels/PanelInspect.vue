@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useNav } from '@slidev/client'
+import { useDynamicSlideInfo } from '@slidev/client/composables/useSlideInfo.ts'
+import { capabilityLabel, isStringField } from '../../selection-capability'
+import { selectionSource } from '../../source-context'
 import { readComponentString, writeComponentString } from '../../md/component-fields'
 import { componentFieldElement } from '../../component-fields'
 import { useImageInsertion } from '../../composables/useImageInsertion'
@@ -15,7 +19,7 @@ import { readElement, resizeElement } from '../../md/elements'
 import { getBlock } from '../../md/lines'
 import { canStyle, readClasses, writeClasses } from '../../md/classes'
 import { canReorder, editSource, importMarkdownTable, deleteBlock, duplicateBlock, freePosition } from '../../actions'
-import { busy, editing, editComponentField, selectedComponentField, missed, selection, selectedTargets } from '../../state'
+import { busy, editing, editComponentField, selectedComponentField, activePanel, missed, selection, selectedTargets } from '../../state'
 import PropField from '../parts/PropField.vue'
 import StudioField from '../parts/StudioField.vue'
 import StudioIcon from '../parts/StudioIcon.vue'
@@ -37,6 +41,11 @@ import { readInteraction } from '../../md/interactions'
 const studio = useStudio()
 const { components } = useCatalog()
 const images = useImageInsertion()
+const { info } = useDynamicSlideInfo(useNav().currentSlideNo)
+const access = computed(studio.capability)
+const location = computed(() => selectionSource(info.value, access.value === 'stale' ? null : selection.value?.range ?? null))
+const fieldName = computed(() => selectedComponentField.value?.name)
+
 
 const element = computed(() => selection.value?.range ? readElement(studio.content(), selection.value.range) : null)
 const range = computed(() => selection.value?.range ?? null)
@@ -55,10 +64,10 @@ const component = computed(() => {
   return tag ? components.find(c => c.name === tag) ?? null : null
 })
 
-const editableProps = computed(() => component.value?.props.filter(p => !p.hidden) ?? [])
+const editableProps = computed(() => component.value?.props.filter(p => !p.hidden && (!fieldName.value || p.name === fieldName.value)) ?? [])
 
 function stringField(prop: (typeof editableProps.value)[number]) {
-  return prop.control === 'richtext' || prop.control === 'image' || component.value?.propsMode === 'declared' && (prop.type === 'string' || prop.control === 'text')
+  return isStringField(component.value, prop)
 }
 function fieldValue(prop: (typeof editableProps.value)[number]) {
   return stringField(prop) && range.value ? readComponentString(studio.content(), range.value, prop) : undefined
@@ -151,44 +160,60 @@ async function remove() {
 </script>
 
 <template>
-  <div v-if="!selection" class="studio-empty">
-    <template v-if="missed">
-      <p>{{ t('inspectLayout') }}</p>
-      <p class="studio-hint">
-        {{ t('inspectLayoutHint') }}
-      </p>
-    </template>
-    <template v-else>
-      {{ t('inspectClick') }}
-    </template>
-  </div>
-
+  <div v-if="access === 'stale'" class="studio-empty" role="status">{{ t('selectionChanged') }}</div>
   <section v-else-if="selectedTargets.length > 1" class="studio-section"><ArrangeSelection actions /></section>
-
-  <div v-else-if="selection?.prop" class="studio-empty">
-    <p>
-      {{ t('inspectProp', { name: selection.prop }) }}
-    </p>
-    <p class="studio-hint">
-      {{ t('inspectPropHint') }}
-    </p>
-  </div>
-
-  <div v-else-if="!range" class="studio-empty">
-    <p>{{ t('inspectUnmapped') }}</p>
-    <p class="studio-hint">
-      {{ t('inspectUnmappedHint') }}
-    </p>
-  </div>
+  <div v-else-if="!selection && !missed" class="studio-empty">{{ t('inspectClick') }}</div>
 
   <template v-else>
     <section class="studio-section">
-      <h3 class="studio-section__title">
-        {{ targetLabel(selection) }}
-      </h3>
-      <p v-if="element?.kind === 'text'" class="studio-hint">{{ studio.text.supported.value ? t('textFormatInHome') : t('textSourceFallback') }}</p>
+      <h3 class="studio-section__title">{{ selection ? targetLabel(selection) + ' · ' : '' }}{{ t(capabilityLabel[access]) }}</h3>
+      <template v-if="access === 'source'">
+        <p class="studio-hint">{{ t(location.exact ? 'capObjectLocation' : 'capPageLocation') }}</p>
+        <code v-if="location.file" class="studio-source-path">{{ location.file }}{{ location.line === null ? '' : ':' + location.line }}</code>
+        <button class="studio-button" @click="activePanel = 'source'">{{ t('capOpenSource') }}</button>
+      </template>
+      <template v-if="component && access === 'canvas'">
+        <p class="studio-hint">{{ t('capComponentBody') }}</p>
+        <button class="studio-button" @click="activePanel = 'source'">{{ t('capOpenSource') }}</button>
+      </template>
+      <template v-if="access === 'layoutField'">
+        <p>{{ selection?.prop }} · {{ t('capLayoutHint') }}</p>
+        <button class="studio-button" @click="activePanel = 'layout'">{{ t('pageSettings') }}</button>
+      </template>
+      <p v-if="access === 'fields' && fieldName" class="studio-hint">{{ t('capFieldsHint') }}</p>
+      <button v-if="fieldName" class="studio-button" @click="selectedComponentField = null">{{ t('capSelectOwner') }}</button>
+      <p v-if="access === 'canvas' && element?.kind === 'text'" class="studio-hint">{{ studio.text.supported.value ? t('textFormatInHome') : t('textSourceFallback') }}</p>
     </section>
 
+    <section v-if="selection && (access === 'fields' || access === 'canvas') && component && selection.tag !== 'StudioTable' && (!interaction || component.propsMode === 'declared')" class="studio-section">
+      <h3 class="studio-section__title">
+        {{ t('componentProps', { name: component.name }) }}
+      </h3>
+      <p v-if="!editableProps.length" class="studio-hint">
+        {{ t('noProps') }}
+      </p>
+      <PropField
+        v-for="prop in editableProps"
+        :key="`${prop.name}-${revision}`"
+        :prop="prop"
+        :component="component"
+        :value="valueOf(prop)"
+        :field-value="fieldValue(prop)"
+        :class="{ 'studio-field--active': selectedComponentField?.owner === selection.el && selectedComponentField?.name === prop.name }"
+        @edit="openField(prop)"
+        @image-file="fieldImage(prop, true)"
+        @image-library="fieldImage(prop, false)"
+        @source="editSource"
+        @change="setProp(prop, $event)"
+      />
+      <p v-if="component.description" class="studio-hint">
+        {{ catalogDescription(component) }}
+      </p>
+    </section>
+
+  </template>
+
+  <template v-if="selectedTargets.length === 1 && selection && range && access === 'canvas'">
     <section v-if="selection.kind === 'table'" class="studio-section">
       <h3 class="studio-section__title">
         {{ t('table') }}
@@ -243,32 +268,6 @@ async function remove() {
           {{ t('canvasUnits', { width: studio.canvas.slideWidth.value }) }}
         </p>
       </template>
-    </section>
-
-    <section v-if="component && selection.tag !== 'StudioTable' && (!interaction || component.propsMode === 'declared')" class="studio-section">
-      <h3 class="studio-section__title">
-        {{ t('componentProps', { name: component.name }) }}
-      </h3>
-      <p v-if="!editableProps.length" class="studio-hint">
-        {{ t('noProps') }}
-      </p>
-      <PropField
-        v-for="prop in editableProps"
-        :key="`${prop.name}-${revision}`"
-        :prop="prop"
-        :component="component"
-        :value="valueOf(prop)"
-        :field-value="fieldValue(prop)"
-        :class="{ 'studio-field--active': selectedComponentField?.owner === selection.el && selectedComponentField?.name === prop.name }"
-        @edit="openField(prop)"
-        @image-file="fieldImage(prop, true)"
-        @image-library="fieldImage(prop, false)"
-        @source="editSource"
-        @change="setProp(prop, $event)"
-      />
-      <p v-if="component.description" class="studio-hint">
-        {{ catalogDescription(component) }}
-      </p>
     </section>
 
     <section class="studio-section">
