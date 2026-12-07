@@ -1,0 +1,14 @@
+{
+  "name": "slidev-studio-tauri",
+  "private": true,
+  "version": "0.5.5",
+  "scripts": {
+    "tauri": "tauri",
+    "prepare:windows": "node scripts/prepare.cjs",
+    "build:windows": "node scripts/build.cjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.11.2"
+  },
+  "packageManager": "pnpm@11.20.0"
+}

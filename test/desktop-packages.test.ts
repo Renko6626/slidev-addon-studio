@@ -73,7 +73,7 @@ it('checks without installing, then downloads the exact bytes and reuses the ver
 it('does not expose a download with the wrong integrity as an available package', async () => {
   const { resources, userData } = await fixture()
   const source = createStudioPackageSource({ resources, userData, registryUrl: await registry(Buffer.from('damaged bytes'), integrity(Buffer.from('expected bytes'))) })
-  await expect(source.acquire(await source.check())).rejects.toThrow('校验')
+  await expect(source.acquire(await source.check())).rejects.toThrow('下载文件不完整')
   expect((await source.local()).version).toBe('0.5.1')
 })
 

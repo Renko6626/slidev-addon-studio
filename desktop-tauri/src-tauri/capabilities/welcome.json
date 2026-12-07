@@ -1,0 +1,15 @@
+{
+  "identifier": "welcome",
+  "local": true,
+  "webviews": ["welcome-*"],
+  "permissions": [
+    "allow-studio-project",
+    "allow-studio-updates",
+    "allow-studio-web-playback",
+    "allow-studio-status",
+    "allow-studio-window",
+    "allow-studio-diagnostic",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

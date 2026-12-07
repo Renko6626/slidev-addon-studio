@@ -86,3 +86,45 @@ it('offers the fixed release page on lookup failure without claiming the client 
   expect(shown[0].detail).toContain('503')
   expect(opened).toEqual(['https://github.com/Renko6626/slidev-addon-studio/releases'])
 })
+
+it('selects the newest Tauri release, prefers its installer and falls back to ZIP or release page', async () => {
+  const base = 'https://github.com/Renko6626/slidev-addon-studio/releases'
+  const asset = (version: string, suffix: string, direct = true) => {
+    const name = `Slidev-Studio-Tauri-${version}-${suffix}`
+    return { name, state: 'uploaded', size: 32 * 1024 ** 2,
+      ...(direct ? { browser_download_url: `${base}/download/desktop-v${version}/${name}` } : {}) }
+  }
+  const installer = asset('0.6.0', 'x64-setup.exe')
+  const zip = asset('0.6.0', 'win32-x64-online.zip')
+  const check = (assets: unknown[]) => checkDesktopRelease({ variant: 'tauri', fetchImpl: async () =>
+    new Response(JSON.stringify([release('0.8.0'), release('0.6.0', { assets }), release('0.7.0', { prerelease: true })])) })
+  expect(await check([zip, installer])).toMatchObject({ version: '0.6.0', download: { kind: 'installer', url: installer.browser_download_url, size: installer.size } })
+  expect(await check([zip, { ...installer, browser_download_url: 'https://example.com/file' }])).toMatchObject({ download: { kind: 'zip', url: zip.browser_download_url } })
+  expect(await check([asset('0.6.0', 'x64-setup.exe', false)])).toEqual({ version: '0.6.0', notes: 'Notes 0.6.0', url: `${base}/tag/desktop-v0.6.0` })
+  expect(await check([{ ...installer, state: 'new' }])).toBeNull()
+})
+
+it('offers direct download with size and does not offer it when current', async () => {
+  const url = 'https://github.com/Renko6626/slidev-addon-studio/releases/download/desktop-v0.6.0/Slidev-Studio-Tauri-0.6.0-x64-setup.exe'
+  const next = nativeFixture(async () => ({ version: '0.6.0', notes: '更新说明', download: { url, kind: 'installer', size: 32 * 1024 ** 2 } }), [1])
+  await next.action('check')
+  expect(next.shown[0].detail).toContain('0.5.2 → 最新版本 0.6.0')
+  expect(next.shown[0].detail).toContain('32.0 MiB')
+  expect(next.shown[0].buttons).toEqual(['稍后', '下载安装包'])
+  expect(next.opened).toEqual([url])
+  const current = nativeFixture(async () => ({ version: '0.5.2', notes: '' }), [0])
+  await current.action('check')
+  expect(current.shown[0].message).toBe('当前已是最新版')
+  expect(current.shown[0].buttons).toEqual(['知道了'])
+  expect(current.opened).toEqual([])
+})
+
+it('ignores a second check while the first is pending', async () => {
+  let finish!: (value: unknown) => void
+  const first = nativeFixture(() => new Promise(resolve => { finish = resolve }), [0])
+  const checking = first.action('check')
+  expect(await first.action('check')).toEqual({ ok: false })
+  finish({ version: '0.5.2', notes: '' })
+  await checking
+  expect(first.shown).toHaveLength(1)
+})

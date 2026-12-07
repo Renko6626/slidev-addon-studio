@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <title>Slidev Studio</title>
+  <link rel="icon" href="assets/studio.ico">
+  <link rel="stylesheet" href="welcome.css">
+</head>
+<body>
+  <header class="desktop-titlebar"><img src="assets/studio.png" width="20" height="20" alt="">Slidev Studio</header>
+  <main>
+    <div class="welcome-heading">
+      <img class="welcome-logo" src="assets/studio.png" width="66" height="66" alt="">
+      <h1>Slidev Studio</h1>
+    </div>
+    <div class="actions">
+      <button data-action="open" class="primary">打开工程 · Open<span>选择 Slidev 工程文件夹</span></button>
+      <button data-action="new">新建工程 · New<span>从空白文稿开始</span></button>
+      <button data-action="import" class="import">导入工程 ZIP · Import<span>解压到空文件夹</span></button>
+    </div>
+    <section class="progress" aria-label="工程准备状态">
+      <div class="progress-heading"><p id="status" role="status"></p><span id="elapsed" hidden></span></div>
+      <div id="progress-bar" role="progressbar" aria-label="工程准备进度" hidden><span></span></div>
+      <p id="detail" hidden></p>
+    </section>
+    <footer class="utilities">
+      <div class="utility-actions">
+        <button data-action="logs">查看运行日志 / Logs</button>
+        <button data-action="clientInfo">版本信息 / Version</button>
+        <button data-action="clientUpdate">检查客户端更新 / App update</button>
+        <button data-action="studioUpdate">检查编辑器更新 / Editor update</button>
+      </div>
+      <details class="help">
+        <summary>启动帮助</summary>
+        <p>首次准备标准运行时需要联网；之后新建标准工程将复用本机运行时。</p>
+        <p>编辑器无法加载时，按 <kbd>Ctrl/Cmd+Shift+M</kbd> 打开工程管理，或按 <kbd>Alt</kbd> 显示原生菜单。可以查看日志、复制诊断或重新加载工程。</p>
+      </details>
+    </footer>
+  </main>
+  <script src="welcome.js"></script>
+</body>
+</html>
