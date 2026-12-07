@@ -18,9 +18,10 @@
 - Prop extraction understands `defineProps` and the Options API. Anything more
   exotic simply shows no props; the component still works, and a `<studio>`
   block can describe the props by hand.
-- An element nested inside a block of raw HTML can be selected, styled, animated
-  and deleted, but not reordered or duplicated on its own: it shares a Markdown
-  block with its siblings.
+- A nested element may share its source range with siblings. Studio does not
+  offer independent geometry for a shared block. The inspector points to the
+  owning Markdown; if an object cannot be located it explicitly labels the
+  page start rather than guessing an object line.
 - Classes on a Markdown block use MDC's trailing `{.class}`, which attaches to
   the last element on the line. That is the block itself for a one-line
   paragraph or heading, so those are offered. A list, a quote and a paragraph
@@ -32,9 +33,13 @@
 - Slidev's normal navigation controls are hidden while Studio is open and
   restored when it closes. Clipboard and object-editing shortcuts yield to text
   inputs and to the presentation when Studio is closed.
-- Skipping a slide is a one way door from inside the editor. Slidev drops hidden
-  slides from the deck, so the slide loses its number and nothing can reach it
-  again: delete `hide: true` in the Markdown to bring it back.
+- Page recovery lists hidden slides by their source file, including loaded Markdown
+  imports. Unhide clears the effective `hide` and `disabled` flags. It does not
+  add a page to an excluded `src` range or load unrelated Markdown files.
+- Restore last deletion is separate from object undo. It keeps one deletion
+  per running dev server and restores the original file bytes only if the file
+  still matches its post-deletion snapshot. Browser refresh keeps the record;
+  restarting the project or deleting another page replaces it.
 - Adding a slide uses Slidev's hot update. Studio opens the new slide once its
   route and editable source are ready. If the update stalls, refresh to open the saved slide.
   Duplicating, deleting and reordering slides reload the editor. All four operations clear undo history.
@@ -146,9 +151,11 @@
   works, but column widths are edited in the sidebar instead of by dragging.
   A header merge stays in the source when the header is hidden and returns when
   it is shown. The optional rich mode stores an inline HTML subset
-  (`strong/em/u/s/code/a/span/br`, with colour, background, font size and a
-  few text styles) in the same props; the Home tab formats it and pastes as
-  plain text with soft breaks. Cell backgrounds, cell borders, vertical
+  (`strong/em/u/s/code/a/span/br` and equivalent bold/italic/strike tags) in
+  the same props. The supported inline styles are colour, background colour,
+  font size, weight, normal/italic style and underline/strikethrough;
+  per-cell font family is not supported. The Home tab formats the active rich
+  cell and pastes as plain text with soft breaks. Cell backgrounds, cell borders, vertical
   alignment and cell-level alignment are not panel controls: give the table a
   `class` and let agent CSS handle them, since Studio preserves unknown
   attributes. Cell HTML outside the subset stops visual editing and falls back
@@ -165,24 +172,32 @@
   Images in Fill frame mode support horizontal/vertical
   `object-position` percentages and a 50%/50% centre reset. The frame and source
   image remain unchanged; draggable crop tools and editable SVG paths are not included.
-- Font choices distinguish imported project fonts from local candidates. Local
-  availability and glyph coverage are not inferred from a font name. Import
+- Font choices distinguish imported project fonts from installed or local
+  candidate families. The picker queries installed family names using the browser's
+  Local Font Access API when available and permitted; otherwise it offers common
+  candidate families and accepts a manually typed name. Choosing a local name
+  does not copy its font file. Glyph coverage is not inferred from a font name. Import
   WOFF2/WOFF/TTF/OTF files (32 MiB each), explicitly provide family/weight/style,
   and use files you may distribute. Registration is standard `@font-face` CSS in
   `public/fonts/studio-fonts.css`; static builds and project ZIPs include it and
   the original font files. Existing remote fonts remain remote. Font conversion,
-  glyph subsetting, OS font enumeration, automatic face metadata extraction and
-  font deletion are not provided. The selected family does not automatically
+  glyph subsetting, automatic extraction of installed font files or their face
+  metadata, and font deletion are not provided. The selected family does not automatically
   alter a text selection's bold or italic marks.
 - Rich text supports Studio text boxes, ordinary ATX Markdown headings and
-  paragraphs, standalone HTML headings/paragraphs and generated HTML lists.
+  paragraphs, standalone HTML headings/paragraphs, ordinary supported Markdown
+  lists and generated HTML lists.
   Heading levels, document flow and existing root attributes are retained; font,
   size and colour changes use standard HTML when Markdown cannot express them.
   Editing is scoped to one block; new paragraphs become siblings. Setext headings,
   other Markdown structures and complex HTML use source editing. Frontmatter
   text and question labels use plain-text editing; mixed containers are not
   edited visually across existing blocks. Unsupported custom source markup opens as source rather than
-  being silently normalised by the text schema.
+  being silently normalised by the text schema. The accepted markup is limited to
+  paragraphs/divs, ordered/unordered lists and their items, and supported inline
+  marks; arbitrary classes, attributes, custom components and styles inside an
+  editable body are not preserved by visual editing. Root attributes remain
+  outside the text schema.
   Editing-session history and the existing whole-deck history are separate: after
   applying, the text session is one deck action; reopening starts a new text history.
 - On hand-authored boxes, underline/strikethrough inherited from the root or a
@@ -224,10 +239,8 @@
   background is saved as a non-interactive source element below page objects.
 - Canvas view supports 25–300% zoom and panning; Fit to window restores automatic
   fitting. Finish text editing before changing the view. These controls do not
-  change source geometry or presentation size. Hidden-slide management remains
-  future work. Windows
-  desktop ZIP packaging is available as a preview, without an installer, signing
-  or automatic updates.
+  change source geometry or presentation size. The Windows desktop host is
+  distributed as a ZIP; desktop and addon releases are versioned separately.
 
 
 ## Custom runtime boundaries
@@ -250,9 +263,16 @@
   transport, phone UI, identities, host reveal flow, persistence or cross-device
   synchronization is supplied.
 - Presentation layout dragging is disabled by a narrow adapter for Slidev's private
-  `useDragElements.ts`. The adapter has been built with 52.19 and the workbench 53.0 template and
-  fails on a mismatched method. Windows native behavior and real remote/multiplayer
-  workflows still need separate acceptance.
+  `useDragElements.ts`. The current source is checked against the lockfile's
+  Slidev 52.19.0; earlier builds also exercised the workbench 53.0.0 template.
+  If the entry is absent or its method no longer matches, Studio emits a
+  compatibility warning in the development/build log and leaves upstream
+  behavior intact rather than aborting an otherwise valid presentation.
+  Double-click may then activate native dragging; use a verified Slidev
+  version or update the adapter before relying on the playback drag lock.
+  Private APIs can change despite the permissive package version range.
+  Windows native behavior and real remote/multiplayer workflows still need
+  separate acceptance.
 - Runtime, examples and desktop template changes here are source changes; publishing,
   Windows repackaging and sibling workbench upgrades remain separate tasks.
 

@@ -1,5 +1,5 @@
 import { accessSync, constants, statSync } from 'node:fs'
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -40,9 +40,9 @@ async function put(file: string, value: string) {
 }
 
 async function fixture() {
-  const source = await mkdtemp(join(tmpdir(), 'studio-seed-source-'))
+  const source = await realpath(await mkdtemp(join(tmpdir(), 'studio-seed-source-')))
   roots.push(source)
-  const target = await mkdtemp(join(volume!, 'studio-seed-target-'))
+  const target = await realpath(await mkdtemp(join(volume!, 'studio-seed-target-')))
   roots.push(target)
   const storeDir = join(source, 'store')
   const sourceStore = join(storeDir, 'v10')

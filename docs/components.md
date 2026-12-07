@@ -289,10 +289,12 @@ Add the `rich` flag to let labels and cells hold inline HTML:
 <StudioTable rich :columns="[{ label: '项' }]" :rows="[['<strong>粗体</strong>']]" />
 ```
 
-The subset is `strong/em/u/s/code/a/span/br` with colour, background colour,
-font size and a few text styles. Text outside the subset is escaped; markup
-outside it makes the visual editor fall back to source editing, so the table is
-never silently rewritten.
+The subset is `strong/em/u/s/code/a/span/br` (including equivalent bold,
+italic and strike tags). Supported inline styles include colour, background
+colour, font size/weight/style and underline/strikethrough; font family
+is not a cell-level rich-text field. Visual editing rejects unsupported markup
+and attributes instead of rewriting them silently; rendering removes unsupported
+markup/attributes. Ordinary plain-mode cell text is escaped.
 
 ### Styling a table from code
 

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import * as Vue from 'vue'
 import * as VueUse from '@vueuse/core'
@@ -13,10 +14,11 @@ import { loadVueComponent } from './sfc'
 
 const require = createRequire(import.meta.url)
 const target = require.resolve('@slidev/client/composables/useDragElements.ts')
+const normalizedTarget = target.replace(/\\/g, '/')
 const client = dirname(dirname(target))
 const slidevRequire = createRequire(target)
-const antfu = await import(slidevRequire.resolve('@antfu/utils'))
-const parser = await import(slidevRequire.resolve('@slidev/parser/core'))
+const antfu = await import(pathToFileURL(slidevRequire.resolve('@antfu/utils')).href)
+const parser = await import(pathToFileURL(slidevRequire.resolve('@slidev/parser/core')).href)
 const original = readFileSync(target, 'utf8')
 
 // Compile the installed modules; only environment-bound dependencies are supplied.
@@ -33,10 +35,10 @@ const constants = loadModule(readFileSync(join(client, 'constants.ts'), 'utf8'),
 const utils = loadModule(readFileSync(join(client, 'utils.ts'), 'utf8'), { './env': { configs: {} } })
 const logicUtils = loadModule(readFileSync(join(client, 'logic/utils.ts'), 'utf8'), { '@slidev/parser/core': parser })
 
-async function transform(code = original, id = target, plugin = presentationDragPlugin(client)) {
+async function transform(code = original, id = target, plugin = presentationDragPlugin(client), warn = vi.fn()) {
   const hook = plugin.transform!
   const handler = typeof hook === 'function' ? hook : hook.handler
-  return await (handler as Function).call({ error(message: string) { throw new Error(message) } }, code, id)
+  return await (handler as Function).call({ warn, error(message: string) { throw new Error(message) } }, code, id)
 }
 const apps: App[] = []
 afterEach(() => {
@@ -147,7 +149,7 @@ it.each(['serve', 'build'])('installs the transform for %s including Vite query 
 })
 
 it('targets the active Slidev client root and leaves other same-named modules untouched', async () => {
-  const clientRoot = '/deck/slidev-client'
+  const clientRoot = resolve('deck/slidev-client').replace(/\\/g, '/')
   const plugin = presentationDragPlugin(clientRoot)
   expect(await transform(original, target, plugin)).toBeNull()
   expect(await transform(original, '/some-other-addon/composables/useDragElements.ts', plugin)).toBeNull()
@@ -161,6 +163,18 @@ it.each([
   ['missing', original.replace('startDragging(): void', 'beginDragging(): void')],
   ['ambiguous', `${original}\nfunction startDragging(): void {}`],
   ['changed body', original.replace('activeDragElement.value = state', 'activeDragElement.value = null')],
-])('reports incompatible Slidev source clearly when the method is %s', async (_reason, source) => {
-  await expect(transform(source)).rejects.toThrow(`不兼容原生拖拽适配: ${target}`)
+])('keeps upstream source and warns clearly when the method is %s', async (_reason, source) => {
+  const warn = vi.fn()
+  expect(await transform(source, target, presentationDragPlugin(client), warn)).toBeNull()
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining(`不兼容原生拖拽适配: ${normalizedTarget}`))
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('保留 Slidev 原生拖拽，继续启动或构建'))
+})
+
+it('warns when the upstream entry has moved, without aborting plugin startup', async () => {
+  const plugin = presentationDragPlugin(resolve('missing-client'))
+  const hook = plugin.buildStart!
+  const handler = typeof hook === 'function' ? hook : hook.handler
+  const warn = vi.fn()
+  await (handler as Function).call({ warn })
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('找不到原生拖拽入口'))
 })

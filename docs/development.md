@@ -71,8 +71,8 @@ already there:
 | Editor UI over the deck | `global-top.vue`, teleported to `body` |
 | Toolbar button | `custom-nav-controls.vue` |
 | Keyboard shortcuts | `setup/shortcuts.ts` |
-| Writing to the `.md` | `useDynamicSlideInfo().update()`, the same endpoint Slidev's own editor and `v-drag` use |
-| Changing frontmatter | The same endpoint, but as `frontmatterRaw` rather than a `frontmatter` patch, edited line by line so comments and key order survive. A patch updates Slidev's own resolved copy of the deck, so the file watcher then finds nothing changed and never rebuilds the slide, and a layout switch appears to do nothing until the server restarts |
+| Writing to the `.md` | Slidev supplies the page/source snapshot. Studio posts the snapshot and the edit to its dev-only `@studio/slide` endpoint, which checks disk before replacing the file. |
+| Changing frontmatter | The same guarded write carries the raw YAML edit and any remaining structured keys together; HMR reloads the committed file. |
 | Free positioning | Slidev's `v-drag` format; Studio's transform gizmo handles editing |
 | Component and layout catalog | `setup/vite-plugins.ts`, which receives the fully resolved options including every theme and addon root |
 | Adding and reordering slides | A small dev-only API in the addon's own Vite plugin, since Slidev's endpoint only patches slides in place |
@@ -164,8 +164,10 @@ Import validates a `FontFace`, writes files via
 the tracked project write API, then uses the loaded face immediately. The picker
 reads the same CSS through CSSOM and rebases preview URLs against its stylesheet
 location. The ordinary public directory supplies both source and web exports.
-Only the font stylesheet loader operates in production; the write API and picker
-remain editor-only. External fonts and Slidev font configuration are preserved.
+The picker reads installed family names through Local Font Access when supported
+and permitted, otherwise showing local candidates; these selections save a
+family name, not a font file. Only the font stylesheet loader operates in
+production; the write API and picker remain editor-only. External fonts and Slidev font configuration are preserved.
 
 ## Verification
 
@@ -249,7 +251,13 @@ have been exercised.
 tracked separately in [current status](status.md) and versioned release notes.
 A source merge does not update an installed presentation project.
 
-The existing CI runs tests and type checking on main pushes and pull requests.
+CI runs all tests, type checking and a clean example-deck static build on Linux
+for main pushes and pull requests. `node scripts/check-deck-build.mjs` copies
+the human-agent example into a temporary directory and links the frozen
+dependencies plus the branch's addon source under the ordinary package alias;
+it builds a subpath site, checks local assets and runtime/editor separation,
+and cleans up on completion or failure. A targeted Windows job checks parser
+resolution and native path assertions; the jobs do not install a released addon.
 The Release workflow publishes only on a `v*` tag and verifies the tag against
 `package.json`. Updating the version, creating a release tag, publishing npm and
 upgrading workbench projects are separate tasks; do not infer them from a request
@@ -274,9 +282,14 @@ for read/reset rules and a service assembly sketch without a network transport.
 `presentationDragPlugin(clientRoot: string)` receives Slidev's resolved
 `options.clientRoot` from the existing Vite setup. It transforms only that client's
 `composables/useDragElements.ts`, disabling native `startDragging` while preserving
-position rendering. A mismatched method fails with a compatibility error. The
-adapter has been built with Slidev 52.19 and the workbench 53.0 template; these
-checks do not establish Windows interaction acceptance. Both dev and static builds apply this adapter.
+position rendering. A missing entry or mismatched method logs an actionable
+compatibility warning and leaves the original module intact. This deliberately
+keeps a valid deck buildable while making clear that the playback drag lock
+is no longer guaranteed. The current lockfile tests/build exercise 52.19.0;
+an earlier build exercised the workbench 53.0.0 template. Neither the package's
+permissive engine range nor these results establish compatibility with every
+Slidev version. Both dev and static builds apply this adapter; native Windows
+interaction acceptance is separate.
 
 The package `files` list includes `runtime/`, `setup/`, `components/` and
 `docs/custom-code/`, `skills/` and `examples/`. Completed design/plan

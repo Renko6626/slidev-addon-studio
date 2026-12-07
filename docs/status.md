@@ -19,7 +19,7 @@
 - `fsutil hardlink list` 确认两个工程与 D 盘 store 共用同一个 Rolldown 原生文件。按 NTFS 文件 ID 去重后，第二个工程新增约 26.2 MiB 文件分配空间，约为同机强制复制对照 481.1 MiB 的 5.5%，达到低于 20% 的验收目标。
 - 中文文本编辑、保存关闭、直接重开、另存和工程 ZIP 原生导入均通过。副本和导入工程保留文稿、素材、锁文件以及 Studio tgz。工程 ZIP 排除了依赖目录、缓存和旧构建。
 - 桌面导出网页播放 ZIP 后，原编辑服务仍返回 HTTP 200，源工程备注和已有 `dist` 保留。播放包携带本地图片、音频和工程字体，未收录测试备注。关闭 Studio 后，解压的 `start.cmd` 使用空闲本机端口启动播放器，首页返回 HTTP 200。
-- Windows 源码专项测试通过 29 项。全量 `pnpm test --reporter=dot` 有 511 项通过、5 个路径断言失败、1 项跳过，另有 `source-context.test.ts` 因无法解析 `@slidev/parser` 未加载。`pnpm typecheck` 也报告无法解析该包。
+- Windows 源码专项测试通过 29 项。全量 `pnpm test --reporter=dot` 有 511 项通过、5 个路径断言失败、1 项跳过，另有 `source-context.test.ts` 因无法解析 `@slidev/parser` 未加载。`pnpm typecheck` 也报告无法解析该包。 这是该批 ZIP 的实测历史记录。当前源码已改为从实际 CLI 依赖树解析 parser，统一原生路径断言与临时目录的真实路径，并增加 Windows 专项 CI；尚未重新进行 Windows 实机全量验收。
 
 ## 0.5.3 发布，2026-11-18
 

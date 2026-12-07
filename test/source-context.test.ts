@@ -1,26 +1,37 @@
-import { parseSync } from '@slidev/parser'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { resolve, join } from 'node:path'
 import type { SlideInfo } from '@slidev/types'
 import { expect, it } from 'vitest'
 import { pageSourceInfo, pageSource, projectScripts } from '../client/source-context'
 
+const require = createRequire(import.meta.url)
+const cliRequire = createRequire(require.resolve('@slidev/cli/package.json'))
+const { parseSync } = await import(pathToFileURL(cliRequire.resolve('@slidev/parser')).href) as {
+  parseSync: (raw: string, filepath: string) => { slides: NonNullable<SlideInfo['source']>[] }
+}
+
 it('locates an imported page in its own file and retains its original Markdown and notes', () => {
   const markdown = '# Before\n\n---\nlayout: none\n---\n\n# Imported\n\n<GuestCard />\n\n<!-- speaker notes -->\n'
-  const source = parseSync(markdown, '/project/pages/intro.md').slides[1]
+  const root = resolve('project')
+  const file = join(root, 'pages', 'intro.md')
+  const component = join(root, 'components', 'GuestCard.vue')
+  const source = parseSync(markdown, file).slides[1]
   const slide = { source, content: source.content } as SlideInfo
-  expect(pageSource(slide)).toEqual({ file: '/project/pages/intro.md', line: 3, markdown: source.raw })
+  expect(pageSource(slide)).toEqual({ file, line: 3, markdown: source.raw })
   expect(pageSource(slide).markdown).toContain('<!-- speaker notes -->')
   const context = pageSourceInfo({
-    no: 3, slide, project: { name: 'Deck', root: '/project', entry: 'slides.md', files: [] },
-    component: { name: 'GuestCard', file: '/project/components/GuestCard.vue', source: 'project' },
+    no: 3, slide, project: { name: 'Deck', root, entry: 'slides.md', files: [] },
+    component: { name: 'GuestCard', file: component, source: 'project' },
     selectedSource: '<GuestCard />', error: 'GuestCard.vue:12: Unexpected token',
   })
   expect(context).toBe(`Slidev Studio 页面信息
-工程目录：/project
+工程目录：${root}
 入口文件：slides.md
 当前页：第 3 页
-当前页源码：/project/pages/intro.md:3
+当前页源码：${file}:3
 选中组件：GuestCard
-组件定义：/project/components/GuestCard.vue
+组件定义：${component}
 组件来源：project
 
 最近错误：

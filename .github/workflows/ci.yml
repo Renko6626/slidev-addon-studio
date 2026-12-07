@@ -18,3 +18,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm typecheck
+      - run: node scripts/check-deck-build.mjs
+
+  windows-paths:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run test/source-context.test.ts test/presentation-drag.test.ts test/desktop-projects.test.ts test/desktop-dependency-store.test.ts test/desktop-update.test.ts test/web-playback.test.ts

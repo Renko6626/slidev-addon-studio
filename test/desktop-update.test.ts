@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -18,7 +18,7 @@ afterEach(async () => {
 })
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'studio-update-'))
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-update-')))
   roots.push(root)
   const resources = join(root, 'resources'), userData = join(root, 'data')
   const digest = (data: Buffer) => `sha512-${createHash('sha512').update(data).digest('base64')}`
