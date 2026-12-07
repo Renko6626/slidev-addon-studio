@@ -2,7 +2,7 @@
 
 Windows x64，分发 ZIP 直接使用 Electron 自带的 Node。用户无需安装 Node、pnpm、Docker 或工作台服务。轻量版随附 Studio，缺少的依赖安装时联网获取。完整版额外随附标准工程的 Windows x64 依赖缓存。两者采用同一安装和更新流程。
 
-Studio 与桌面壳可以独立更新。桌面稳定版 0.5.4 提供轻量版和完整版，均随附 Studio addon 0.5.4。新建工程即可使用表格和字体菜单，完整版支持离线新建。已有工程可从“文件 → 检查 Studio 更新”安装 npm 上的 addon 0.5.4，使用可编辑表格与新版字体菜单。正式版下载页也附有同一份 addon 归档。[下载桌面 0.5.4](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.4)
+桌面稳定版仍是 [0.5.4（Latest）](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.4)，客户端查新不会推荐预发布版。[桌面 0.5.5（Pre-release）](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) 的轻量版和完整离线版均内置 npm 已发布的 Studio addon 0.5.5；前者在线准备工程依赖，后者自带标准工程的离线依赖。新建工程使用随包编辑器，已有工程可从“文件 → 检查 Studio 更新”单独升级 addon。0.5.5 的 Windows 实机验收待确认。[本版说明](../docs/releases/desktop-0.5.5.md)
 
 ## 使用
 

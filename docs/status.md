@@ -1,6 +1,12 @@
 # Studio 当前状态
 
-按 2026-11-22 的仓库与发布结果整理。产品定位与约束见 [overall](overall.md)。
+当前桌面预发布版和 npm 正式包状态如下。产品定位与约束见 [overall](overall.md)。
+
+## Studio addon 0.5.5 与桌面 0.5.5 预发布
+
+- [Studio addon 0.5.5](https://www.npmjs.com/package/@renko_1055/slidev-addon-studio/v/0.5.5) 已通过 npm CLI 手工发布，公开 registry 的 `latest` 为 0.5.5，归档 SHA-1 为 `04b0680b7e02fc9d67ba853e406ccb11d8a27847`。[编辑器改动](releases/0.5.5.md)
+- [桌面 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) 按 Pre-release 分发。Windows x64 轻量版和完整离线版均内置上述 npm 正式包。桌面 Latest 保持 0.5.4。
+- 本地 Vitest 558 项通过，1 项可选 HTTP QA 跳过；`tsc`、`vue-tsc` 和 `node scripts/check-deck-build.mjs` 通过。实际 Slidev 52.19.0 工程验证了写入、过期请求拒绝、删页恢复、取消隐藏、素材原位替换、冷重开及静态构建。此版本无 GitHub Actions 运行结果；Windows 实机验收待确认。[桌面说明](releases/desktop-0.5.5.md)
 
 ## 桌面及 Studio addon 0.5.4，2026-11-21
 

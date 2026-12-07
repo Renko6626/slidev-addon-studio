@@ -16,11 +16,12 @@ Git services and a workbench are not required.
 
 ## Version and installation
 
-Studio addon `0.5.4` adds editable tables and a searchable font menu.
-The stable Windows x64 desktop client is `0.5.4`. Download the [lightweight or offline ZIP](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.4), extract it to a writable folder, and run `Slidev Studio.exe`.
+Studio addon `0.5.5` adds guarded source writes, page recovery, and local asset references and replacement. See the [addon release notes](docs/releases/0.5.5.md).
 
-Both Windows ZIPs bundle Studio addon `0.5.4`. New projects include editable tables and the font picker on first launch. The full ZIP also includes the standard project's offline dependencies. For an existing project, use **File → Check Studio updates** to upgrade its editor.
-See [delivery and validation records](docs/status.md) for checks and limitations.
+- **Stable Windows x64:** [Desktop 0.5.4](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.4) remains Latest and is the version offered by the desktop update checker.
+- **Pre-release:** [Desktop 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) bundles the published addon `0.5.5` in both Windows x64 ZIPs. Choose the lightweight ZIP for online setup or the full ZIP for offline setup of the standard project. Windows hands-on acceptance is pending; see the [validation record](docs/status.md).
+
+Extract the whole ZIP to a writable folder and run `Slidev Studio.exe`. Existing projects keep their pinned addon; use **File → Check Studio updates** to upgrade.
 
 To try the current source:
 
@@ -40,7 +41,7 @@ pnpm add -D "link:../slidev-addon-studio"
 To install the published addon from npm:
 
 ```bash
-pnpm add -D slidev-addon-studio@npm:@renko_1055/slidev-addon-studio@0.5.4
+pnpm add -D slidev-addon-studio@npm:@renko_1055/slidev-addon-studio@0.5.5
 ```
 
 Keep the alias `slidev-addon-studio`; installing that name without the alias
