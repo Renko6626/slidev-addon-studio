@@ -11,7 +11,7 @@ import { readWorkspaceContext } from './workspace'
 import { applyDeckAction } from './deck'
 import { applyDeckRecovery, deckRecoveryState } from './deck-recovery'
 import { applySlideWrite } from './slide-write'
-import { exportProject, readProject } from './project'
+import { exportProject, readProject, syncProjectGuides } from './project'
 import { StudioError, studioErrorResponse } from '../shared/errors'
 
 const VIRTUAL_CATALOG = 'virtual:slidev-studio/catalog'
@@ -195,6 +195,9 @@ export function studioPlugin(options: ResolvedSlidevOptions): Plugin {
 async function handle(route: string, method: string, req: any, options: ResolvedSlidevOptions) {
   if (route === 'project' && method === 'GET')
     return await readProject(options)
+
+  if (route === 'project/guides' && method === 'POST')
+    return await syncProjectGuides(options)
 
   if (route === 'catalog' && method === 'GET')
     return { ...await buildCatalog(options), palette: await readPalette(options) }

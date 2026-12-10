@@ -1,22 +1,39 @@
-# 人机协同制作这份演示
+# Slidev Studio 人机协同制作（0.6.0）
 
-人和 coding agent 在同一份工程中多轮接续创作。人用 Studio 编辑内容、排版和试播，agent 根据任务补充内容、效果与逻辑。先读 `node_modules/slidev-addon-studio/skills/studio-authoring/SKILL.md`，再按需查接口。
+这是普通、可移植的 Slidev 工程，人用 Studio 编辑排版，coding agent 在同一份源码中补充内容、组件、效果与逻辑。
 
-接手前请人应用并保存，读取最新文件；agent 修改期间暂停在 Studio 编辑同一内容，完成后查看刷新结果。
+## 先读入口
 
-普通标题和说明保留为独立文本框；需要分别移动的对象不要封装进整页组件。组件内部常改文字和图片要通过 props、studio 元数据和字段标记暴露。后续修改逻辑时保留用户已经调整的 v-drag、文字和素材。交付时列明可编辑入口及仍需代码修改的部分。
+- 按实际安装版本阅读：`node_modules/slidev-addon-studio/skills/studio-authoring/SKILL.md`。
+- 接入指南：`node_modules/slidev-addon-studio/docs/custom-code/agent-guide.md`，详细组件和 runtime 规范见其链接。
+- 如果搜索工具默认忽略 `node_modules/`，直接按上述路径读取文件。不要猜测 addon 接口或修改其安装目录。
 
-这是普通 Slidev 工程。入口是 `slides.md`，可复用 Vue 组件放在 `components/`，图片放在 `public/`。仅按实际需要创建 `stores/`、`composables/`、`services/` 和 `setup/`。
+## 依赖与工程
 
-先读随 addon 安装的接入指南：[agent-guide.md](node_modules/slidev-addon-studio/docs/custom-code/agent-guide.md)，再按需阅读同目录的代码约定和组件规范。桌面工程将 addon 安装在 `slidev-addon-studio` 这个包名下；即使归档的原始包名带有 scope，也用 `slidev-addon-studio/runtime` 导入公共接口。
+- `slides.md` 是入口，Vue 组件放 `components/`，本地素材放 `public/`，样式沿用工程约定。
+- Studio 0.6.0 的标准桌面工程默认复用同盘共享运行时。改文稿、组件、素材、样式不需要重新安装依赖。
+- 不随意删除 `node_modules`、覆盖共享链接、编辑其中的包或重新生成锁文件。
+- 确需新增第三方依赖时，先说明取舍并获用户确认；修改 `package.json` 后由 Studio 重新打开/准备工程，自动安全回退项目独立依赖。独立 Slidev 工程按其既有依赖流程维护。
 
-- 外观和内容用 props 配置，位置与外框用页面 `v-drag`；组件保留单个真实 DOM 根。
-- 内置题目与正确次数复用 `useQuiz()`。不要复制一套答案状态或自行累加计数。
-- 自定义 store 使用工程直接依赖的 Pinia，通过 `useStudioContext().runtime.pinia` 获取当前实例；setup 通过 `getStudioRuntime(app)` 复用宿主，不安装第二个 Pinia。
-- 组件挂载不代表正在放映；业务操作检查 `context.active`，整场服务观察 `runtime.canRunServices`。编辑、缩略图、组件库及辅助视图不启动真实操作。
-- import 时不联网、开计时或提交答案。启动服务须有明确配置与停止函数，并在失去运行资格、卸载和 HMR 时清理。
-- Pinia 只共享当前浏览器的内存状态。手机答题、远程控制、持久化和多人同步需要另行确认服务方案。
+## 协作与可编辑性
 
-保留既有工程结构。新依赖、重要接口或模型变化、后台和部署先说明方案与取舍，等用户确认。不要默认为低频演示增加队列、重试或恢复系统。
+- 接手前请人应用并保存，读取最新文件；修改期间暂停在 Studio 编辑同一页。
+- Studio 校验源码快照，冲突会返回 409；不要强制覆盖，重新读取并确认最新内容，选区失效时重新点选。
+- 保留用户已经调整的 `v-drag`、props、文字、素材及无关样式。只局部修改，不重新生成整份 `slides.md`。
+- 需要独立移动和改格式的标题、说明优先使用 Studio 文本框。例如：
 
-验证运行 `pnpm build`，修改核心业务时再运行工程已有的相关检查。报告实际命令和未验证项；浏览器默认最多截图，不自动点击或填写表单。
+```html
+<div data-studio-element="text" v-drag="[60,40,360,NaN]" style="font-size:28px;line-height:1.3;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;min-height:1em;margin:0;padding:0">活动标题</div>
+```
+
+- `NaN` 表示自动高度；固定高度、内边距或垂直对齐见随包技能。文档流内容保留普通 Markdown。
+- 需要分别移动的对象不要封装进整页组件。组件保留单个真实 DOM 根；位置由页面 `v-drag` 管理。
+- 可编辑内容使用静态字面量 props、`<studio lang="yaml">` 显式字段；富文本和图片使用对应字段标记。
+
+## Runtime 和交付
+
+- 只从 `slidev-addon-studio/runtime` 导入公共 API，不导入 addon 内部 store。
+- 组件使用 `useStudioContext()`，业务副作用检查 `context.active.value`；缩略图、组件库与编辑状态不执行真实操作。
+- 内置答题复用 `useQuiz()`；自定义 store 使用 `context.runtime.pinia`，不安装第二个 Pinia。工程 setup 可用 `getStudioRuntime(app)`。
+- import 时不联网、不启动计时、不提交答案。整场服务观察 `runtime.canRunServices`，明确启停并清理；跨设备同步须另行确认方案。
+- 按实际任务完成初稿排版，运行 `pnpm build` 和必要检查；交付说明可拖动、可编辑、需代码修改的入口与实际验证结果。

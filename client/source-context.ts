@@ -83,6 +83,8 @@ export function pageSourceInfo(input: {
   return [
     'Slidev Studio 页面引用',
     `工程目录：${input.project?.root ?? '尚未取得工程目录'}`,
+    ...(input.project?.agentsGuide ? [`工程约定：${input.project.agentsGuide}`] : []),
+    ...(input.project?.studioSkill ? [`Studio 技能：${input.project.studioSkill}`] : []),
     `入口文件：${input.project?.entry ?? '未知'}`,
     `当前页：第 ${input.no} 页`,
     `当前页源码：${location}`,

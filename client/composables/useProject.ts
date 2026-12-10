@@ -1,4 +1,4 @@
-import type { ProjectInfo } from '../../shared/project'
+import type { ProjectInfo, SyncProjectGuidesResult } from '../../shared/project'
 import { ref, shallowRef } from 'vue'
 import { t } from '../i18n'
 import { serverErrorText } from '../i18n/errors'
@@ -16,6 +16,7 @@ export function useProject(save: () => Promise<boolean>) {
   const loading = ref(false)
   const downloading = ref(false)
   const exporting = ref(false)
+  const syncingGuides = ref(false)
   const error = ref<string | null>(null)
 
   async function refresh() {
@@ -65,5 +66,23 @@ export function useProject(save: () => Promise<boolean>) {
     finally { exporting.value = false }
   }
 
-  return { project, loading, downloading, exporting, error, refresh, download, exportPresentation }
+  async function syncGuides(): Promise<SyncProjectGuidesResult | null> {
+    if (syncingGuides.value) return null
+    syncingGuides.value = true
+    error.value = null
+    try {
+      const response = await fetch(`${BASE}project/guides`, { method: 'POST', cache: 'no-store' })
+      await check(response)
+      const result: SyncProjectGuidesResult = await response.json()
+      project.value = result.project
+      return result
+    }
+    catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      return null
+    }
+    finally { syncingGuides.value = false }
+  }
+
+  return { project, loading, downloading, exporting, syncingGuides, error, refresh, download, exportPresentation, syncGuides }
 }

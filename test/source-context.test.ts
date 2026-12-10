@@ -67,3 +67,19 @@ it('lists project script paths without inferring page dependencies or guessing m
   ])).toEqual(['stores/game.ts'])
   expect(pageSource(null)).toEqual({ file: '', line: null, markdown: '' })
 })
+
+
+it('includes existing guide and skill paths independently and omits absent paths', () => {
+  const root = resolve('project')
+  const project = { name: 'Deck', root, entry: 'slides.md', files: [] }
+  const input = { no: 1, slide: null, project }
+  const agentsGuide = join(root, 'AGENTS.md')
+  const studioSkill = join(root, 'node_modules', 'slidev-addon-studio', 'skills', 'studio-authoring', 'SKILL.md')
+  for (const guides of [{}, { agentsGuide }, { studioSkill }, { agentsGuide, studioSkill }]) {
+    const reference = pageSourceInfo({ ...input, project: { ...project, ...guides } })
+    if (guides.agentsGuide) expect(reference).toContain(`工程约定：${agentsGuide}`)
+    else expect(reference).not.toContain('工程约定：')
+    if (guides.studioSkill) expect(reference).toContain(`Studio 技能：${studioSkill}`)
+    else expect(reference).not.toContain('Studio 技能：')
+  }
+})

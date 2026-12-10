@@ -2,9 +2,10 @@ import type { ResolvedSlidevOptions } from '@slidev/types'
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import JSZip from 'jszip'
 import { afterEach, describe, expect, it } from 'vitest'
-import { exportProject, readProject } from '../node/project'
+import { exportProject, readProject, syncProjectGuides } from '../node/project'
 
 const roots: string[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))) })
@@ -43,6 +44,61 @@ describe('directory projects', () => {
     expect(info.root).toBe(root)
     expect(info.entry).toBe('slides.md')
     expect(info.files.some(file => file.name === 'public' && file.children?.[0].path === 'public/picture.svg')).toBe(true)
+  })
+
+  it('reports only existing root guides and the running addon skill without creating files', async () => {
+    const { root, options } = await fixture({
+      'slides.md': '# Deck', 'AGENTS.md': 'Rules', 'CLAUDE.md': 'Guide',
+    })
+    const info = await readProject(options)
+    expect(info.agentsGuide).toBe(join(root, 'AGENTS.md'))
+    expect(info.claudeGuide).toBe(join(root, 'CLAUDE.md'))
+    const skill = fileURLToPath(new URL('../skills/studio-authoring/SKILL.md', import.meta.url))
+    expect(info.studioSkill).toBe(skill)
+    expect(await readFile(skill, 'utf8')).not.toBe('')
+    await rm(join(root, 'AGENTS.md'))
+    await rm(join(root, 'CLAUDE.md'))
+    await mkdir(join(root, 'CLAUDE.md'))
+    const absent = await readProject(options)
+    expect(absent.agentsGuide).toBeUndefined()
+    expect(absent.claudeGuide).toBeUndefined()
+    expect(absent.guidesStatus).toEqual({ agents: 'missing', claude: 'custom' })
+    expect(absent.files.map(file => file.name).sort()).toEqual(['CLAUDE.md', 'slides.md'])
+  })
+
+  it('generates missing guides, updates older Studio templates, and never overwrites custom files', async () => {
+    const templateAgents = await readFile(new URL('../examples/human-agent/AGENTS.md', import.meta.url), 'utf8')
+    const templateClaude = await readFile(new URL('../examples/human-agent/CLAUDE.md', import.meta.url), 'utf8')
+
+    // 1. Missing -> created cleanly
+    const { root, options } = await fixture({ 'slides.md': '# Deck' })
+    expect((await readProject(options)).guidesStatus).toEqual({ agents: 'missing', claude: 'missing' })
+    const created = await syncProjectGuides(options)
+    expect(created.written).toEqual(['AGENTS.md', 'CLAUDE.md'])
+    expect(created.skipped).toEqual([])
+    expect(created.project.guidesStatus).toEqual({ agents: 'current', claude: 'current' })
+    expect(await readFile(join(root, 'AGENTS.md'), 'utf8')).toBe(templateAgents)
+    expect(await readFile(join(root, 'CLAUDE.md'), 'utf8')).toBe(templateClaude)
+
+    // 2. Older Studio template -> safely updated
+    const legacyAgents = '# 人机协同制作这份演示\n\n先读 `node_modules/slidev-addon-studio/skills/studio-authoring/SKILL.md`。\n\n验证运行 `pnpm build`，浏览器默认最多截图，不自动点击或填写表单。\n'
+    await writeFile(join(root, 'AGENTS.md'), legacyAgents, 'utf8')
+    expect((await readProject(options)).guidesStatus).toEqual({ agents: 'outdated', claude: 'current' })
+    const updated = await syncProjectGuides(options)
+    expect(updated.written).toEqual(['AGENTS.md'])
+    expect(updated.skipped).toEqual([])
+    expect(await readFile(join(root, 'AGENTS.md'), 'utf8')).toBe(templateAgents)
+
+    // 3. User-customized file -> preserved untouched
+    const customAgents = '# Custom project rules\n\nDo not touch my custom instructions.\n'
+    await writeFile(join(root, 'AGENTS.md'), customAgents, 'utf8')
+    await rm(join(root, 'CLAUDE.md'))
+    expect((await readProject(options)).guidesStatus).toEqual({ agents: 'custom', claude: 'missing' })
+    const partial = await syncProjectGuides(options)
+    expect(partial.written).toEqual(['CLAUDE.md'])
+    expect(partial.skipped).toEqual(['AGENTS.md'])
+    expect(await readFile(join(root, 'AGENTS.md'), 'utf8')).toBe(customAgents)
+    expect(await readFile(join(root, 'CLAUDE.md'), 'utf8')).toBe(templateClaude)
   })
 
   it('archives current source and binary assets while excluding local credentials, dependencies and output', async () => {

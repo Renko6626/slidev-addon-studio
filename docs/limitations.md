@@ -78,6 +78,11 @@
   A saved page reference identifies the current source snapshot and selection,
   not persistent object IDs. The preview address belongs to the running dev
   server and may not be accessible from an agent on another machine.
+  Guide and skill paths describe existing files on the Slidev server; Studio
+  can explicitly generate or update root `AGENTS.md` and `CLAUDE.md` from its
+  built-in template without overwriting user-customized files or creating
+  symlinks. A stale selection after saving prevents reference copying until
+  the user reselects.
   The project script inventory is not a dependency graph. Clipboard can require a
   secure browser context; the read-only text can also be selected manually.
 - The desktop native project menu and Ctrl/Cmd+Shift+M do not depend on project

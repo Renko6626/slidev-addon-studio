@@ -1,3 +1,5 @@
+import type { ResolvedSlidevOptions } from '@slidev/types'
+import { exportProject } from '../node/project'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
@@ -29,6 +31,12 @@ async function resources(root: string) {
 it('creates an ordinary Slidev project with a portable local addon and no Git requirement', async () => {
   const root = await temporary()
   const assets = await resources(root)
+  const instructions = ['AGENTS.md', 'CLAUDE.md']
+  for (const name of instructions) {
+    const source = await readFile(new URL(`../desktop/template/${name}`, import.meta.url), 'utf8')
+    await writeFile(join(assets, 'template', name), source)
+    expect(await readFile(new URL(`../examples/human-agent/${name}`, import.meta.url), 'utf8')).toBe(source)
+  }
   const project = await createProject(join(root, '我的演示'), assets)
   const manifest = JSON.parse(await readFile(join(project.root, 'package.json'), 'utf8'))
   expect(manifest.devDependencies['@slidev/cli']).toBe('52.19.0')
@@ -39,6 +47,18 @@ it('creates an ordinary Slidev project with a portable local addon and no Git re
   expect(await readFile(project.entry, 'utf8')).toBe('# New presentation')
   expect(await hasBundledStudio(project, assets)).toBe(true)
   expect((await readdir(project.root)).includes('.git')).toBe(false)
+  const options = {
+    entry: project.entry, userRoot: project.root, userWorkspaceRoot: project.root,
+    data: { config: { title: 'Deck' }, slides: [{ source: { filepath: project.entry } }] },
+  } as unknown as ResolvedSlidevOptions
+  const { data } = await exportProject(options)
+  const copy = join(root, 'copy')
+  await saveProjectCopy(data, copy, project.root)
+  for (const name of instructions) {
+    const expected = await readFile(join(assets, 'template', name), 'utf8')
+    expect(await readFile(join(project.root, name), 'utf8')).toBe(expected)
+    expect(await readFile(join(copy, name), 'utf8')).toBe(expected)
+  }
   await expect(createProject(project.root, assets)).rejects.toThrow('非空')
 })
 

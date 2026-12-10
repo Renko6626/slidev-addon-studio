@@ -1,7 +1,8 @@
 import type { ResolvedSlidevOptions } from '@slidev/types'
-import type { ProjectFile, ProjectInfo } from '../shared/project'
-import { readdir, readFile } from 'node:fs/promises'
+import type { GuideFileStatus, ProjectFile, ProjectGuidesStatus, ProjectInfo, SyncProjectGuidesResult } from '../shared/project'
+import { lstat, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import JSZip from 'jszip'
 import { StudioError } from '../shared/errors'
 
@@ -58,12 +59,89 @@ async function listFiles(root: string, directory = root): Promise<ProjectFile[]>
   return files.sort((a, b) => Number(b.kind === 'directory') - Number(a.kind === 'directory') || a.name.localeCompare(b.name))
 }
 
+async function existingFile(path: string) {
+  try { return (await stat(path)).isFile() ? path : undefined }
+  catch { return undefined }
+}
+
+const GUIDE_TEMPLATES = {
+  'AGENTS.md': fileURLToPath(new URL('../examples/human-agent/AGENTS.md', import.meta.url)),
+  'CLAUDE.md': fileURLToPath(new URL('../examples/human-agent/CLAUDE.md', import.meta.url)),
+} as const
+
+function normalizeNewlines(text: string) {
+  return text.replace(/\r\n/g, '\n').trim()
+}
+
+function isManagedGuideTemplate(file: 'AGENTS.md' | 'CLAUDE.md', text: string) {
+  const normalized = normalizeNewlines(text)
+  if (file === 'CLAUDE.md')
+    return normalized === '@AGENTS.md' || normalized === '# Project instructions\n\n@AGENTS.md'
+  const hasSkillRef = normalized.includes('node_modules/slidev-addon-studio/skills/studio-authoring/SKILL.md')
+  if (!hasSkillRef) return false
+  const isLegacyTemplate = normalized.startsWith('# 人机协同制作这份演示\n')
+    && normalized.endsWith('浏览器默认最多截图，不自动点击或填写表单。')
+  const isVersionedTemplate = normalized.startsWith('# Slidev Studio 人机协同制作（')
+    && normalized.endsWith('交付说明可拖动、可编辑、需代码修改的入口与实际验证结果。')
+  return isLegacyTemplate || isVersionedTemplate
+}
+
+async function classifyGuide(root: string, file: 'AGENTS.md' | 'CLAUDE.md', template: string): Promise<GuideFileStatus> {
+  const full = join(root, file)
+  try {
+    const info = await lstat(full)
+    if (!info.isFile()) return 'custom'
+  }
+  catch (error: any) {
+    if (error.code === 'ENOENT') return 'missing'
+    throw error
+  }
+  const content = await readFile(full, 'utf8')
+  if (normalizeNewlines(content) === normalizeNewlines(template)) return 'current'
+  return isManagedGuideTemplate(file, content) ? 'outdated' : 'custom'
+}
+
+async function readGuideTemplates() {
+  const [agents, claude] = await Promise.all([
+    readFile(GUIDE_TEMPLATES['AGENTS.md'], 'utf8'),
+    readFile(GUIDE_TEMPLATES['CLAUDE.md'], 'utf8'),
+  ])
+  return { 'AGENTS.md': agents, 'CLAUDE.md': claude }
+}
+
 export async function readProject(options: ResolvedSlidevOptions): Promise<ProjectInfo> {
   const { root, packageName } = await projectRoot(options)
+  const templates = await readGuideTemplates()
+  const guidesStatus: ProjectGuidesStatus = {
+    agents: await classifyGuide(root, 'AGENTS.md', templates['AGENTS.md']),
+    claude: await classifyGuide(root, 'CLAUDE.md', templates['CLAUDE.md']),
+  }
   return {
     name: options.data.config.title || packageName || basename(root),
+    agentsGuide: await existingFile(join(root, 'AGENTS.md')),
+    claudeGuide: await existingFile(join(root, 'CLAUDE.md')),
+    studioSkill: await existingFile(fileURLToPath(new URL('../skills/studio-authoring/SKILL.md', import.meta.url))),
+    guidesStatus,
     root, entry: portable(relative(root, resolve(options.entry))), files: await listFiles(root),
   }
+}
+
+export async function syncProjectGuides(options: ResolvedSlidevOptions): Promise<SyncProjectGuidesResult> {
+  const { root } = await projectRoot(options)
+  const templates = await readGuideTemplates()
+  const written: ('AGENTS.md' | 'CLAUDE.md')[] = []
+  const skipped: ('AGENTS.md' | 'CLAUDE.md')[] = []
+  for (const file of ['AGENTS.md', 'CLAUDE.md'] as const) {
+    const status = await classifyGuide(root, file, templates[file])
+    if (status === 'missing' || status === 'outdated') {
+      await writeFile(join(root, file), templates[file], 'utf8')
+      written.push(file)
+    }
+    else if (status === 'custom') {
+      skipped.push(file)
+    }
+  }
+  return { project: await readProject(options), written, skipped }
 }
 
 export async function exportProject(options: ResolvedSlidevOptions): Promise<{ filename: string, data: Buffer }> {

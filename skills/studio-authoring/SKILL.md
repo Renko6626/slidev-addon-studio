@@ -9,13 +9,13 @@ description: Use when creating, modifying, or reviewing a Slidev Studio presenta
 
 ## 先确认工程与接口
 
-接手前请人应用并保存当前编辑，读取最新文件；修改期间暂停在 Studio 编辑同一内容，完成后查看刷新结果。不依赖并发写入的自动合并。
+接手前请人应用并保存当前编辑，读取最新文件；修改期间暂停在 Studio 编辑同一内容，完成后查看刷新结果。Studio 校验源码快照，冲突返回 HTTP 409；重新读取文件并确认最新内容，不强制覆盖。选区失效时重新点选。
 
 收到“Slidev Studio 页面引用”时，用工程目录与入口确认工作目录，用实际 Markdown 文件、页码、所属源码块的行号和选中源码片段定位目标；若有多个对象，逐一核对。页码和行号可能随编辑改变，不能当持久 ID。组件字段指向这次选中的 prop，布局字段指向 frontmatter；组件定义可能来自依赖，优先修改工程内的调用或自定义组件。失效选区、共享源码块及仅页起始位置不代表精确的对象定位。先读取磁盘的最新版本并结合上下文匹配，不凭旧引用覆盖相邻内容；目标仍不明确时再请人重新选中。引用只描述事实，具体修改范围以用户要求为准。
 
-阅读工程 AGENTS.md、package.json 和已有页面。沿用已有 Slidev、Vue 和 addon 环境，不因使用本技能自动升级依赖。新依赖、重要接口、后台和部署变更先说明取舍并等待用户确认。
+阅读工程 AGENTS.md、package.json 和已有页面。沿用已有 Slidev、Vue 和 addon 环境，不因使用本技能自动升级依赖。0.6.0 标准桌面工程默认复用同盘共享运行时；改 slides.md、components、public 和样式无需装包。不要删除 node_modules、覆盖共享链接或编辑安装包。确需新增依赖，先说明取舍并获用户确认，修改 package.json 后由 Studio 重新打开/准备（安全回退独立依赖）。重要接口、后台和部署变更也须先确认。
 
-addon 通常安装为 `slidev-addon-studio`，公共入口为 `slidev-addon-studio/runtime`。查阅实际安装包的 `docs/custom-code/agent-guide.md`，需要字段编辑时读同目录 `components.md`，需要共享状态或服务时读 `conventions.md`。源码 checkout、旧 npm 包、旧 Windows 包可能有不同能力；以安装包接口为准。不要为缺少的接口臆造实现，也不要直接导入 addon 的 client 或内部 store。
+addon 通常安装为 `slidev-addon-studio`，公共入口为 `slidev-addon-studio/runtime`。即使工具默认忽略 node_modules，也直接按路径查阅实际安装包的 `docs/custom-code/agent-guide.md`，需要字段编辑时读同目录 `components.md`，需要共享状态或服务时读 `conventions.md`。源码 checkout、旧 npm 包、旧 Windows 包可能有不同能力；以安装包接口为准。不要为缺少的接口臆造实现，也不要直接导入 addon 的 client 或内部 store。
 
 ## 为人的微调留下边界
 
@@ -33,10 +33,12 @@ addon 通常安装为 `slidev-addon-studio`，公共入口为 `slidev-addon-stud
 
 尽量保留独立内容对象，即使一组元素在视觉上属于同一布局。只有需要整体变换、复用统一内部布局或运行时逻辑时才封装组件；组件中作者需要常改的内容仍应有字段入口。动态图表、复杂动画、公式和交互内部实现可以保留为代码。不要为了可编辑性破坏已有语义、动态绑定或用户指定的设计；必要的仅源码编辑部分在交付时说明。
 
+需要画布独立拖动与格式编辑的文字用 Studio 文本框；保留普通 Markdown 给文档流内容，已经定位的普通标题或段落仍可编辑内部文字。下例的文本框最简样式与 `createTextElement` 一致。
+
 常用可编辑页面对象（按实际画布大小、素材路径和安装版本调整）：
 
 ```html
-<div data-studio-element="text" v-drag="[60,40,840,NaN]" style="font-size:32px"><p>活动标题</p></div>
+<div data-studio-element="text" v-drag="[60,40,360,NaN]" style="font-size:28px;line-height:1.3;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;min-height:1em;margin:0;padding:0">活动标题</div>
 
 <img data-studio-element="image" src="/portrait.svg" alt="嘉宾头像" v-drag="[60,120,200,160]" style="object-fit:contain;object-position:center;max-width:none;margin:0;display:block" />
 
@@ -45,7 +47,15 @@ addon 通常安装为 `slidev-addon-studio`，公共入口为 `slidev-addon-stud
 <StudioTable :columns="[{ label: '项目' }, { label: '结果' }]" :rows="[['A', '10'], ['B', '20']]" v-drag="[560,120,340,NaN]" />
 ```
 
-素材放入 `public/`；表格的数据和尺寸保留字面量 props，才能使用单元格、行列等编辑控件。不要把普通表格做成图片或自定义不可编辑 HTML。组件是否可用以实际安装包为准。
+素材放入 `public/`；组件是否可用以实际安装包为准。
+
+高度 `NaN` 为自动高度；固定高度使用正数。Studio 设置垂直对齐/内边距时会将内容包入 `<div data-studio-text-content style="width:100%;min-width:0;flex:none">`，外层使用 flex column、border-box，以及对应的 padding 和 justify-content；保留该内容层与外层 `v-drag`。已定位文字需保持同一个对象。
+
+## 常见素材与页面
+
+- 可编辑表格使用上例的 `StudioTable`，数据和尺寸保留静态字面量 props，可编辑单元格及行列，支持合并等操作。普通 Markdown 表格可转换为可编辑表格；动态 props 需改源码。不要把普通表格做成图片或自定义不可编辑 HTML。
+- 项目字体文件位于 `public/fonts/`，Studio 管理 `public/fonts/studio-fonts.css` 中的注册。导入的字体随工程共享；系统字体选择仅记族名，换电脑可能缺失。只分发有授权的字体。
+- 页面 frontmatter 的 `hide: true` 可通过“页面恢复”面板取消隐藏（已加载的 Markdown 文件）。不要为隐藏页面直接删除正文。
 
 ## 可编辑组件约定
 
