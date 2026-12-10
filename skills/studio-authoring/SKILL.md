@@ -1,6 +1,6 @@
 ---
 name: studio-authoring
-description: Use when creating or modifying a Slidev Studio presentation, activity interaction, or custom component that a person will finish by dragging objects, editing text, and replacing assets in Studio.
+description: Use when creating, modifying, or reviewing a Slidev Studio presentation, including tasks with a copied Studio page reference, custom components, or interactive slides. Keep the result visually editable and inspect the rendered slides before handing them back.
 ---
 
 # Studio 人机协同制作
@@ -11,13 +11,15 @@ description: Use when creating or modifying a Slidev Studio presentation, activi
 
 接手前请人应用并保存当前编辑，读取最新文件；修改期间暂停在 Studio 编辑同一内容，完成后查看刷新结果。不依赖并发写入的自动合并。
 
+收到“Slidev Studio 页面引用”时，用工程目录与入口确认工作目录，用实际 Markdown 文件、页码、所属源码块的行号和选中源码片段定位目标；若有多个对象，逐一核对。页码和行号可能随编辑改变，不能当持久 ID。组件字段指向这次选中的 prop，布局字段指向 frontmatter；组件定义可能来自依赖，优先修改工程内的调用或自定义组件。失效选区、共享源码块及仅页起始位置不代表精确的对象定位。先读取磁盘的最新版本并结合上下文匹配，不凭旧引用覆盖相邻内容；目标仍不明确时再请人重新选中。引用只描述事实，具体修改范围以用户要求为准。
+
 阅读工程 AGENTS.md、package.json 和已有页面。沿用已有 Slidev、Vue 和 addon 环境，不因使用本技能自动升级依赖。新依赖、重要接口、后台和部署变更先说明取舍并等待用户确认。
 
 addon 通常安装为 `slidev-addon-studio`，公共入口为 `slidev-addon-studio/runtime`。查阅实际安装包的 `docs/custom-code/agent-guide.md`，需要字段编辑时读同目录 `components.md`，需要共享状态或服务时读 `conventions.md`。源码 checkout、旧 npm 包、旧 Windows 包可能有不同能力；以安装包接口为准。不要为缺少的接口臆造实现，也不要直接导入 addon 的 client 或内部 store。
 
 ## 为人的微调留下边界
 
-先从用户任务判断哪些对象需要独立移动、哪些内容需要修改。已有信息足够时直接实施，不要求用户逐项回答技术问题。
+**默认尽可能让交付物可在 Studio 中独立编辑。** 先从用户任务判断哪些对象需要独立移动、哪些内容需要修改。标题、正文、图片、形状、表格等优先用 Studio 已有的对象和控件；位置、尺寸、文案、素材和常改的外观属于作者配置，尽量保存在页面上。已有信息足够时直接实施，不要求用户逐项回答技术问题。
 
 | 人的操作 | agent 的实现 |
 | --- | --- |
@@ -29,11 +31,21 @@ addon 通常安装为 `slidev-addon-studio`，公共入口为 `slidev-addon-stud
 
 完成合理的初稿排版，不把排版全部留给用户。不把整页绘制到 canvas/SVG 后再要求人改字；复杂特效可以用 canvas/SVG，常改文字和图片留在独立对象或字段里。不默认为每个装饰参数增加面板控件。
 
-页面文本框示例：
+尽量保留独立内容对象，即使一组元素在视觉上属于同一布局。只有需要整体变换、复用统一内部布局或运行时逻辑时才封装组件；组件中作者需要常改的内容仍应有字段入口。动态图表、复杂动画、公式和交互内部实现可以保留为代码。不要为了可编辑性破坏已有语义、动态绑定或用户指定的设计；必要的仅源码编辑部分在交付时说明。
+
+常用可编辑页面对象（按实际画布大小、素材路径和安装版本调整）：
 
 ```html
 <div data-studio-element="text" v-drag="[60,40,840,NaN]" style="font-size:32px"><p>活动标题</p></div>
+
+<img data-studio-element="image" src="/portrait.svg" alt="嘉宾头像" v-drag="[60,120,200,160]" style="object-fit:contain;object-position:center;max-width:none;margin:0;display:block" />
+
+<StudioShape kind="rect" v-drag="[300,120,200,100]" fill="#DBEAFE" stroke="#2563EB" :stroke-width="2" />
+
+<StudioTable :columns="[{ label: '项目' }, { label: '结果' }]" :rows="[['A', '10'], ['B', '20']]" v-drag="[560,120,340,NaN]" />
 ```
+
+素材放入 `public/`；表格的数据和尺寸保留字面量 props，才能使用单元格、行列等编辑控件。不要把普通表格做成图片或自定义不可编辑 HTML。组件是否可用以实际安装包为准。
 
 ## 可编辑组件约定
 
@@ -55,6 +67,14 @@ addon 通常安装为 `slidev-addon-studio`，公共入口为 `slidev-addon-stud
 内置答题复用 `useQuiz()`：`question(id)` 为当前页只读 computed；`correctCount` 是当前浏览器试播中首次答对的不同题目数，不是多人比分。动作使用 `dispatch`；支持 choose、set-option、submit、clear-pending。清空选择保留计数，整场重来用 `runtime.resetTrial()`。
 
 自定义 Pinia store 使用上下文的 `runtime.pinia`，不要再安装一个 Pinia。需要整场重置时注册 `runtime.onReset` 并清理注册。整场服务观察 `runtime.canRunServices`，仅在明确配置后启动；页面资源随 active 启停，在 scope 卸载和 HMR 时清理。import 不联网、不启动计时、不提交答案。手机与跨设备同步必须另定服务方案。
+
+## 自行查看实际效果
+
+视觉任务完成后，在具备运行环境和截图工具时主动查看受影响的页面，不仅运行构建。优先复用用户已运行的同一工程开发服务（页面引用提供播放预览地址）。若无可用服务，从实际工程目录读取 `package.json`，核对 dev 脚本的入口是否对应当前文稿，运行已有 dev 命令，例如 `pnpm dev --port 3031`（换成空闲端口），否则使用 `pnpm exec slidev <实际入口> --port 3031`；使用项目已有的 Node、包管理器及依赖。以启动日志的 URL 为准，不启动公开监听、不升级依赖、不接管用户已有进程。
+
+在自己的浏览会话打开对应页，例如 `http://localhost:3031/3?studio=0` 查看播放效果，另取 `?studio=1` 截图查看编辑状态（保留实际 base 路径，不切换用户正在编辑的标签页）。检查文字截断、越界、意外重叠、字体、素材、排版和编辑时的稳定状态；若有问题，局部修正并查看修改后的结果。可使用现有浏览器截图工具；没有浏览器工具但工程已具备 Slidev 导出和 Playwright 时，也可用 `pnpm exec slidev export <实际入口> --format png --range 3 --output <临时输出目录>` 查看 PNG。涉及真实外部服务时只在确认可安全试播后进入播放状态。播放截图不证明编辑控件可用，截图也不证明交互或现场音视频已通过验收。默认不自动点击、填写或跑交互流程。
+
+检查结束停止自己启动的临时服务，清理一次性输出，不停止用户的服务。运行环境或截图工具不可用时，运行可用的相关检查并说明视觉验证的具体缺口，不将构建成功等同于视觉验收。
 
 ## 交付给人
 

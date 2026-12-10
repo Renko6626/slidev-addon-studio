@@ -75,6 +75,9 @@
 - Source is read-only. Page text comes from Slidev's original Markdown,
   including frontmatter and notes. A selected catalog component shows its file
   path. Vue components also offer their full source on demand.
+  A saved page reference identifies the current source snapshot and selection,
+  not persistent object IDs. The preview address belongs to the running dev
+  server and may not be accessible from an agent on another machine.
   The project script inventory is not a dependency graph. Clipboard can require a
   secure browser context; the read-only text can also be selected manually.
 - The desktop native project menu and Ctrl/Cmd+Shift+M do not depend on project
