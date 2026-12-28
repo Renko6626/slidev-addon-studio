@@ -81,16 +81,15 @@ describe('directory projects', () => {
     expect(await readFile(join(root, 'CLAUDE.md'), 'utf8')).toBe(templateClaude)
 
     // 2. Older Studio template -> safely updated
-    const legacyAgents = '# 人机协同制作这份演示\n\n先读 `node_modules/slidev-addon-studio/skills/studio-authoring/SKILL.md`。\n\n验证运行 `pnpm build`，浏览器默认最多截图，不自动点击或填写表单。\n'
-    await writeFile(join(root, 'AGENTS.md'), legacyAgents, 'utf8')
-    expect((await readProject(options)).guidesStatus).toEqual({ agents: 'outdated', claude: 'current' })
+    await writeFile(join(root, 'CLAUDE.md'), '@AGENTS.md\r\n', 'utf8')
+    expect((await readProject(options)).guidesStatus).toEqual({ agents: 'current', claude: 'outdated' })
     const updated = await syncProjectGuides(options)
-    expect(updated.written).toEqual(['AGENTS.md'])
+    expect(updated.written).toEqual(['CLAUDE.md'])
     expect(updated.skipped).toEqual([])
-    expect(await readFile(join(root, 'AGENTS.md'), 'utf8')).toBe(templateAgents)
+    expect(await readFile(join(root, 'CLAUDE.md'), 'utf8')).toBe(templateClaude)
 
-    // 3. User-customized file -> preserved untouched
-    const customAgents = '# Custom project rules\n\nDo not touch my custom instructions.\n'
+    // Keep the template heading, skill reference and ending, but customize the body.
+    const customAgents = templateAgents.replace('\n', '\n\nKeep my project-specific rules.\n')
     await writeFile(join(root, 'AGENTS.md'), customAgents, 'utf8')
     await rm(join(root, 'CLAUDE.md'))
     expect((await readProject(options)).guidesStatus).toEqual({ agents: 'custom', claude: 'missing' })

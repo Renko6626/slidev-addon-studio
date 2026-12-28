@@ -1,5 +1,6 @@
 import type { ResolvedSlidevOptions } from '@slidev/types'
 import type { GuideFileStatus, ProjectFile, ProjectGuidesStatus, ProjectInfo, SyncProjectGuidesResult } from '../shared/project'
+import { createHash } from 'node:crypto'
 import { lstat, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -64,26 +65,19 @@ async function existingFile(path: string) {
   catch { return undefined }
 }
 
-const GUIDE_TEMPLATES = {
-  'AGENTS.md': fileURLToPath(new URL('../examples/human-agent/AGENTS.md', import.meta.url)),
-  'CLAUDE.md': fileURLToPath(new URL('../examples/human-agent/CLAUDE.md', import.meta.url)),
-} as const
+const ADDON_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+const GUIDE_DIR = join(ADDON_ROOT, 'examples/human-agent')
+
+// Only replace complete, unmodified templates. Hash the normalized previous
+// desktop/template/AGENTS.md when changing the bundled guide.
+const LEGACY_AGENTS = new Set([
+  'cdafda3b821f9a1df56c66a8a0a20a820466e40fd48cf10ff306e918e4b061c5', // 58b4372
+  '070bac97253537e2465517c05067801676eebad84931bc76b673e35c98ff2ade', // 10a1f40
+  '52cf844c55dd86f21619c7060369fe19062c985e24e5e6549e578a8adfa3899b', // 0dfedeb
+])
 
 function normalizeNewlines(text: string) {
   return text.replace(/\r\n/g, '\n').trim()
-}
-
-function isManagedGuideTemplate(file: 'AGENTS.md' | 'CLAUDE.md', text: string) {
-  const normalized = normalizeNewlines(text)
-  if (file === 'CLAUDE.md')
-    return normalized === '@AGENTS.md' || normalized === '# Project instructions\n\n@AGENTS.md'
-  const hasSkillRef = normalized.includes('node_modules/slidev-addon-studio/skills/studio-authoring/SKILL.md')
-  if (!hasSkillRef) return false
-  const isLegacyTemplate = normalized.startsWith('# 人机协同制作这份演示\n')
-    && normalized.endsWith('浏览器默认最多截图，不自动点击或填写表单。')
-  const isVersionedTemplate = normalized.startsWith('# Slidev Studio 人机协同制作（')
-    && normalized.endsWith('交付说明可拖动、可编辑、需代码修改的入口与实际验证结果。')
-  return isLegacyTemplate || isVersionedTemplate
 }
 
 async function classifyGuide(root: string, file: 'AGENTS.md' | 'CLAUDE.md', template: string): Promise<GuideFileStatus> {
@@ -96,15 +90,18 @@ async function classifyGuide(root: string, file: 'AGENTS.md' | 'CLAUDE.md', temp
     if (error.code === 'ENOENT') return 'missing'
     throw error
   }
-  const content = await readFile(full, 'utf8')
-  if (normalizeNewlines(content) === normalizeNewlines(template)) return 'current'
-  return isManagedGuideTemplate(file, content) ? 'outdated' : 'custom'
+  const content = normalizeNewlines(await readFile(full, 'utf8'))
+  if (content === normalizeNewlines(template)) return 'current'
+  const legacy = file === 'CLAUDE.md'
+    ? content === '@AGENTS.md'
+    : LEGACY_AGENTS.has(createHash('sha256').update(content).digest('hex'))
+  return legacy ? 'outdated' : 'custom'
 }
 
 async function readGuideTemplates() {
   const [agents, claude] = await Promise.all([
-    readFile(GUIDE_TEMPLATES['AGENTS.md'], 'utf8'),
-    readFile(GUIDE_TEMPLATES['CLAUDE.md'], 'utf8'),
+    readFile(join(GUIDE_DIR, 'AGENTS.md'), 'utf8'),
+    readFile(join(GUIDE_DIR, 'CLAUDE.md'), 'utf8'),
   ])
   return { 'AGENTS.md': agents, 'CLAUDE.md': claude }
 }
@@ -120,7 +117,7 @@ export async function readProject(options: ResolvedSlidevOptions): Promise<Proje
     name: options.data.config.title || packageName || basename(root),
     agentsGuide: await existingFile(join(root, 'AGENTS.md')),
     claudeGuide: await existingFile(join(root, 'CLAUDE.md')),
-    studioSkill: await existingFile(fileURLToPath(new URL('../skills/studio-authoring/SKILL.md', import.meta.url))),
+    studioSkill: await existingFile(join(ADDON_ROOT, 'skills/studio-authoring/SKILL.md')),
     guidesStatus,
     root, entry: portable(relative(root, resolve(options.entry))), files: await listFiles(root),
   }
