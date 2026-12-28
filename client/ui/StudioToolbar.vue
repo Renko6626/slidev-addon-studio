@@ -23,6 +23,9 @@ import { readTable, tableSnippet, writeTable, writeTableStyle } from '../md/tabl
 import { tableWithRich } from '../md/table-rich'
 import { alignTableColumns, clampTableCell, clearTableContents, defaultTableCell, tableRectIsFree, tableSelectionRect } from '../md/table-cell'
 import { imageLibraryRequest, imagePending, useImageInsertion } from '../composables/useImageInsertion'
+import { changePageBackground, usePageBackground } from '../composables/usePageBackground'
+import { readPageBackground } from '../md/background'
+import ColorSwatch from './parts/ColorSwatch.vue'
 import ShapePicker from './parts/ShapePicker.vue'
 import ArrangeSelection from './parts/ArrangeSelection.vue'
 import TextElementFields from './parts/TextElementFields.vue'
@@ -39,6 +42,14 @@ function backToActivity() {
 const nav = useNav()
 const deck = useDeckActions()
 const images = useImageInsertion()
+const { available: backgroundAvailable } = usePageBackground(() => ribbonTab.value === 'design')
+const background = computed(() => readPageBackground(studio.content()))
+const backgroundColor = computed(() => background.value?.kind === 'color' ? background.value.value : '')
+const backgroundColors = ['#ffffff', '#f8fafc', '#fefce8', '#eff6ff', '#ecfdf5', '#1e293b', '#0f172a', '#111827']
+function setBackgroundColor(value: string) {
+  if (!backgroundAvailable.value || locked.value) return
+  return changePageBackground(studio, value ? { kind: 'color', value } : null)
+}
 const history = studio.history
 const textActive = computed(() => !!studio.text.editor.value)
 const undoEnabled = computed(() => textActive.value ? studio.text.canUndo.value : canUndo.value && !locked.value)
@@ -380,10 +391,20 @@ const groups = computed<Group[]>(() => {
         { label: 'quizButton', icon: 'cursor', run: insertQuizButton, disabled: !quizQuestions.value.length, hint: !quizQuestions.value.length ? 'quizButtonNeedsQuestion' : 'quizButton' },
       ] },
     ]
-    case 'design': return [{ label: 'slide', commands: [
-      { label: 'pageSettings', icon: 'settings', run: () => panel('layout') },
+    case 'design': return [
+      { label: 'backgroundImage', commands: [
+        { label: 'imageFromFile', icon: 'assets', run: () => images.backgroundFromFile(), disabled: !backgroundAvailable.value, hint: !backgroundAvailable.value ? 'backgroundFreeCanvasOnly' : 'imageFromFile' },
+        { label: 'imageFromLibrary', icon: 'folder', run: () => images.backgroundFromLibrary(), disabled: !backgroundAvailable.value, hint: !backgroundAvailable.value ? 'backgroundFreeCanvasOnly' : 'imageFromLibrary' },
+        { label: 'clearBackground', icon: 'trash', run: () => changePageBackground(studio, null), disabled: !background.value },
+      ] },
+      { label: 'slide', commands: [
+        { label: 'pagePresets', icon: 'layout', run: () => openLibrary('pagePresets'), pressed: library.value === 'pagePresets', hint: 'pagePresetsHint' },
+        { label: 'pageSettings', icon: 'settings', run: () => panel('layout') },
+      ] },
+    ]
+    case 'transition': return [{ label: 'present', commands: [
+      { label: 'preview', icon: 'play', run: () => emit('preview') },
     ] }]
-    case 'transition': return []
     case 'animate': return [{ label: 'clickSequence', commands: [
       { label: 'animation', icon: 'animate', run: () => panel('animate') },
       { label: 'previousStep', icon: 'up', disabled: nav.clicks.value <= nav.clicksContext.value.clicksStart, run: () => nav.go(studio.no(), nav.clicks.value - 1) },
@@ -506,7 +527,18 @@ const groups = computed<Group[]>(() => {
         </details>
         <span class="studio-command-group__label">{{ t('table') }}</span>
       </div>
-      <fieldset v-if="ribbonTab === 'transition'" class="studio-transition-quick" :disabled="locked"><PanelTransition /></fieldset>
+      <div v-if="ribbonTab === 'design'" class="studio-command-group" :title="!backgroundAvailable ? t('backgroundFreeCanvasOnly') : locked ? t('finishEditing') : undefined">
+        <fieldset class="studio-background-colors" :disabled="!backgroundAvailable || locked" :aria-label="t('backgroundColor')">
+          <div class="studio-background-presets">
+            <button v-for="color in backgroundColors" :key="color" class="studio-background-chip"
+              :style="{ backgroundColor: color }" :title="color" :aria-label="color"
+              :aria-pressed="backgroundColor.toLowerCase() === color" @click="setBackgroundColor(color)" />
+          </div>
+          <ColorSwatch :value="backgroundColor" native-only placeholder="#RRGGBB" @change="setBackgroundColor" />
+        </fieldset>
+        <span class="studio-command-group__label">{{ t('backgroundColor') }}</span>
+      </div>
+      <PanelTransition v-if="ribbonTab === 'transition'" ribbon :disabled="locked" />
       <div v-if="selectedTargets.length > 1 && (ribbonTab === 'home' || ribbonTab === 'object')" class="studio-command-group"><ArrangeSelection /></div>
       <div v-for="group in groups" :key="group.label" class="studio-command-group">
         <fieldset v-if="group.text" class="studio-multi-text-fields" :disabled="selectedTargets.length > 1"><TextElementFields :group="group.text" :compact="studio.text.cellActive.value" /></fieldset>

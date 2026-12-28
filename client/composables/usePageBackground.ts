@@ -29,14 +29,14 @@ export function isFreeCanvasPage(no: number, content: string) {
   })
 }
 
-export function usePageBackground() {
+export function usePageBackground(enabled = () => true) {
   const studio = useStudio()
   const available = ref(false)
   function refresh() {
-    available.value = studio.frontmatter().layout === 'none' && isFreeCanvasPage(studio.no(), studio.content())
+    available.value = enabled() && studio.frontmatter().layout === 'none' && isFreeCanvasPage(studio.no(), studio.content())
   }
-  watch([() => studio.no(), () => studio.content(), () => studio.frontmatter().layout], refresh, { immediate: true, flush: 'post' })
+  watch([enabled, studio.no, studio.content, () => studio.frontmatter().layout], refresh, { immediate: true, flush: 'post' })
   // Source writes and the rendered page arrive separately through Slidev HMR.
-  useMutationObserver(document.body, refresh, { childList: true, subtree: true })
+  useMutationObserver(() => enabled() ? document.body : null, refresh, { childList: true, subtree: true })
   return { available }
 }

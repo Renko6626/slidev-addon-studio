@@ -13,7 +13,7 @@ import { isColorValue } from '../../md/literals'
  * variable starts from the right colour rather than from black, and choosing
  * one writes a hex the user can see.
  */
-const props = defineProps<{ value: string, placeholder?: string }>()
+const props = defineProps<{ value: string, placeholder?: string, nativeOnly?: boolean }>()
 const emit = defineEmits<{ change: [value: string] }>()
 
 const picker = ref<HTMLInputElement | null>(null)
@@ -64,17 +64,19 @@ function choose(value: string) {
     <button
       class="studio-color__swatch"
       :style="paintable ? { background: value } : undefined"
-      :title="palette.length ? t('chooseColor') : t('pickColor')"
-      @click="palette.length ? (open_ = !open_) : pick()"
+      :title="!nativeOnly && palette.length ? t('chooseColor') : t('pickColor')"
+      @click="!nativeOnly && palette.length ? (open_ = !open_) : pick()"
     />
     <input
       ref="picker"
       type="color"
       class="studio-color__picker"
-      @input="emit('change', ($event.target as HTMLInputElement).value)"
+      @input="!nativeOnly && emit('change', ($event.target as HTMLInputElement).value)"
+      @change="nativeOnly && emit('change', ($event.target as HTMLInputElement).value)"
     >
     <input
       type="text"
+      :aria-label="t('customColor')"
       :value="value"
       :placeholder="placeholder ?? t('colorPlaceholder')"
       @change="emit('change', ($event.target as HTMLInputElement).value)"
