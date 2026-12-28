@@ -7,6 +7,7 @@
 const props = withDefaults(defineProps<{ name: string, size?: number }>(), { size: 16 })
 
 const paths: Record<string, string> = {
+  formula: 'M19 7V4H5l8 8-8 8h14v-3',
   search: 'M17 10a7 7 0 11-14 0 7 7 0 0114 0zM15 15l6 6',
   'chevron-down': 'M6 9l6 6 6-6',
   save: 'M4 3h13l4 4v14H3V3zM7 3v6h10V3M7 21v-8h10v8',

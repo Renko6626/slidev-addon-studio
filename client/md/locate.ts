@@ -1,7 +1,7 @@
 import type { SourceRange, TargetKind } from '../types'
 import { tagSignature } from '../../shared/signature'
 import { scanTags } from '../../shared/html-scan'
-import { toLines } from './lines'
+import { maskCodeAndComments, toLines } from './lines'
 
 /**
  * Turns the `data-studio-src` hint stamped onto a rendered element into a line
@@ -39,6 +39,16 @@ const FENCE = /^\s*(`{3,}|~{3,})/
 export function resolveRange(content: string, hint: SourceRange | null, signature: Signature, trustHint = true): SourceRange | null {
   const lines = toLines(content)
 
+  // The generated KaTeX tree contains both MathML and HTML, neither is the source.
+  if (signature.kind === 'math') {
+    if (!signature.sig) return null
+    if (trustHint && hint && inBounds(hint, lines.length)) {
+      const block = lines.slice(hint[0], hint[1]).join('\n')
+      if (block.trimStart().startsWith('$$') && tagSignature(block) === signature.sig) return hint
+    }
+    return uniqueMathRange(content, signature.sig)
+  }
+
   if (trustHint && hint && inBounds(hint, lines.length) && matches(lines.slice(hint[0], hint[1]).join('\n'), signature))
     return hint
 
@@ -72,6 +82,25 @@ export function resolveRange(content: string, hint: SourceRange | null, signatur
 
   const start = candidates[0]
   return [start, blockEnd(lines, start)]
+}
+
+/** Match whole Slidev display blocks, including blank lines and optional highlight metadata. */
+function uniqueMathRange(content: string, sig: string): SourceRange | null {
+  const lines = toLines(maskCodeAndComments(content))
+  let match: SourceRange | null = null
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^ {0,3}\$\$/.test(lines[i])) continue
+    const start = i
+    if (!lines[i].trim().slice(2).endsWith('$$')) {
+      i++
+      while (i < lines.length && !lines[i].trimEnd().endsWith('$$')) i++
+      if (i === lines.length) break
+    }
+    if (tagSignature(lines.slice(start, i + 1).join('\n')) !== sig) continue
+    if (match) return null
+    match = [start, i + 1]
+  }
+  return match
 }
 
 function inBounds(range: SourceRange, length: number) {

@@ -5,6 +5,7 @@ import type { SourceRange, StudioTarget } from './types'
 import { positionedUnit, readDrag, writeDrag } from './md/drag'
 import { duplicateListItem, getBlock, listItemUnit, removeBlock, replaceBlock, toLines } from './md/lines'
 import { captureBlock, insertCopiedBlock } from './md/clipboard'
+import { conversionSource, formulaSnippet, replaceDisplayMath } from './md/formula'
 import { parseMarkdownTable } from './md/table-import'
 import { tableFromMarkdownTable, tableSnippet } from './md/table'
 import { activePanel, busy, editing, editSourceRequested, reportError, selection, selectedTargets } from './state'
@@ -47,6 +48,24 @@ export function editSource() {
   if (busy.value || editing.value || selectedTargets.value.length !== 1 || !selection.value?.range) return
   editSourceRequested.value = true
   editing.value = true
+}
+
+export async function importDisplayMath(studio: StudioContext, target: StudioTarget) {
+  if (busy.value || editing.value || target.kind !== 'math' || !target.range || target.nested
+    || !hasCurrentTarget(studio, target)) return
+  const content = studio.content()
+  const source = conversionSource(content, target.range)
+  if (!source) return reportError(t('formulaKeepSource'))
+  const display = target.el.querySelector<HTMLElement>('.katex-display') ?? target.el
+  const box = studio.canvas.boxOf(display)
+  const origin = studio.canvas.originOf(display)
+  const position = source.position ?? { x: box.x - origin.x, y: box.y - origin.y, w: box.w, h: null, rotate: 0 }
+  const size = Number.parseFloat(getComputedStyle(display).fontSize)
+  const snippet = formulaSnippet(source.latex, position, Number.isFinite(size) ? size : undefined)
+  const replaced = replaceDisplayMath(content, source.range, snippet)
+  await studio.commit(replaced.content, action('formulaConvert'), {
+    expectedTarget: { kind: 'component', tag: 'StudioFormula', range: replaced.range },
+  })
 }
 
 /** Markdown tables are source-only; this replaces one with an editable object. */

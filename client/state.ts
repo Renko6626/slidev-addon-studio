@@ -82,6 +82,7 @@ export function invalidateSelection(reason: unknown = t('selectionChanged')) {
 export const editing = ref(false)
 /** One-shot request from the explicit source-edit command. */
 export const editSourceRequested = ref(false)
+export const insertFormulaRequested = ref(false)
 export const editComponentField = shallowRef<ComponentFieldTarget | null>(null)
 export const selectedComponentField = shallowRef<{ owner: HTMLElement, name: string } | null>(null)
 watch(selection, () => { selectedComponentField.value = null }, { flush: 'sync' })

@@ -1,0 +1,6 @@
+@import 'katex/dist/katex.min.css';
+
+.studio-formula { line-height: 1.2; margin: 0; padding: 0; }
+.studio-formula .katex-display { margin: 0; }
+.studio-formula .katex-display, .studio-formula .katex-display > .katex { text-align: inherit; }
+.studio-formula-error { font-family: monospace; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -28,7 +28,7 @@ export function useSelection(
   function rememberField(target: StudioTarget, node: EventTarget | null) {
     const field = fieldAt(target, node)
     selectedComponentField.value = field ? { owner: target.el, name: field.dataset.studioField! } : null
-    if (field || !target.range && !target.prop) { activePanel.value = 'inspect'; inspectorVisible.value = true }
+    if (field || target.kind === 'math' || target.tag === 'StudioFormula' || !target.range && !target.prop) { activePanel.value = 'inspect'; inspectorVisible.value = true }
   }
 
   function select(node: EventTarget | null) {

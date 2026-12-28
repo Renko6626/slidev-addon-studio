@@ -162,7 +162,7 @@ export function describeTarget(el: HTMLElement, no: number, content: string, kno
     kind,
     tag,
     sig: el.dataset.studioSig,
-    text: tag ? undefined : normalise(textOf(el)),
+    text: tag || kind === 'math' ? undefined : normalise(textOf(el)),
     nested: el.dataset.studioNested === '1',
   }
   let range = stale ? null : resolveRange(content, hint, signature)
@@ -219,9 +219,9 @@ export function sameRange(a: SourceRange | null, b: SourceRange | null) {
   return !!a && !!b && a[0] === b[0] && a[1] === b[1]
 }
 
-/** Text boxes and tables size themselves from content when no height is set. */
+/** Text boxes, formulas and tables size themselves from content when no height is set. */
 export function usesAutoHeight(target: StudioTarget | null | undefined, content: string): boolean {
-  if (!target || (target.element !== 'text' && target.tag !== 'StudioTable'))
+  if (!target || (target.element !== 'text' && target.tag !== 'StudioTable' && target.tag !== 'StudioFormula'))
     return false
   if (!target.range)
     return target.element === 'text'

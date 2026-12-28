@@ -11,6 +11,7 @@ import { useStudio } from '../context'
 import { busy, editing, hovered, outlineEnabled, selectedComponentField, selection, selectedTargets, marquee } from '../state'
 import { geometryElement } from '../geometry'
 import { usesAutoHeight } from '../selection-target'
+import { readFormula } from '../md/formula'
 
 /**
  * Everything drawn on top of the slide: the hover outline, the selection box
@@ -104,9 +105,15 @@ const shapePoints = computed(() => {
   const scale = studio.canvas.scale.value
   return shapeHandles(shape, rect.width / scale, rect.height / scale).map(handle => ({ ...handle, left: handle.x * scale, top: handle.y * scale }))
 })
-const visibleHandles = computed(() => studio.shapes.parameters.value?.kind === 'line' ? [] : usesAutoHeight(selection.value, studio.content())
-  ? handles.filter(handle => handle.id === 'e' || handle.id === 'w')
-  : handles)
+const visibleHandles = computed(() => {
+  if (studio.shapes.parameters.value?.kind === 'line') return []
+  const target = selection.value
+  if (target?.tag === 'StudioFormula' && target.range && readFormula(studio.content(), target.range))
+    return handles.filter(handle => handle.id !== 'n' && handle.id !== 's')
+  return usesAutoHeight(target, studio.content())
+    ? handles.filter(handle => handle.id === 'e' || handle.id === 'w')
+    : handles
+})
 
 const guideStyles = computed(() => studio.gizmo.guides.value.map((guide) => {
   const { rect, scale } = studio.canvas

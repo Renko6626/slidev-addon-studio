@@ -109,6 +109,17 @@ export function studioMarkdownSetup(md: MarkdownIt, options: StudioMarkdownOptio
   }
 
   installFenceAnnotation(md)
+  const math = md.renderer.rules.math_block
+  if (math) {
+    // Slidev puts the rendered equation inside a Vue wrapper and ignores token attrs.
+    md.renderer.rules.math_block = (tokens, idx, options, env, self) => {
+      const rendered = math(tokens, idx, options, env, self)
+      const token = tokens[idx]
+      const range = token.attrGet(SOURCE_ATTR)
+      if (!range) return rendered
+      return rendered.replace(/^(\s*)<KaTexBlockWrapper\b/, `$1<KaTexBlockWrapper ${SOURCE_ATTR}="${range}" ${KIND_ATTR}="math" ${SIG_ATTR}="${token.attrGet(SIG_ATTR)}"`)
+    }
+  }
 }
 
 /**
@@ -161,6 +172,12 @@ function annotateTokens(tokens: Token[], annotate: 'all' | 'html' | 'off', lines
     while (last > start + 1 && !(lines[last - 1] ?? '').trim())
       last -= 1
     const range = `${start},${Math.max(start + 1, last)}`
+
+    if (token.type === 'math_block' && token.level === 0 && end <= lines.length) {
+      token.attrSet(SOURCE_ATTR, range)
+      token.attrSet(SIG_ATTR, tagSignature(lines.slice(start, last).join('\n')))
+      continue
+    }
 
     const kind = BLOCK_TOKENS[token.type]
     if (kind) {

@@ -11,6 +11,7 @@ export type TargetKind =
   | 'list'
   | 'list-item'
   | 'quote'
+  | 'math'
   | 'table'
   | 'rule'
   | 'html'

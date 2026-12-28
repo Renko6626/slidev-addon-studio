@@ -29,7 +29,7 @@ import ColorSwatch from './parts/ColorSwatch.vue'
 import ShapePicker from './parts/ShapePicker.vue'
 import ArrangeSelection from './parts/ArrangeSelection.vue'
 import TextElementFields from './parts/TextElementFields.vue'
-import { activePanel, busy, clearSelection, editing, gridEnabled, inspectorVisible, library, notesVisible, outlineEnabled, ribbonTab, selectAllOnEdit, selection, selectedTargets, slidesVisible, snapEnabled, studioOpen, reportError, tableCell, tableEditing, tableEditRequest, tableRange } from '../state'
+import { activePanel, busy, clearSelection, editing, gridEnabled, inspectorVisible, insertFormulaRequested, library, notesVisible, outlineEnabled, ribbonTab, selectAllOnEdit, selection, selectedTargets, slidesVisible, snapEnabled, studioOpen, reportError, tableCell, tableEditing, tableEditRequest, tableRange } from '../state'
 import PanelTransition from './panels/PanelTransition.vue'
 import StudioIcon from './parts/StudioIcon.vue'
 
@@ -94,6 +94,13 @@ function panel(id: PanelId) {
 function openLibrary(id: 'components' | 'assets' | 'pagePresets') {
   imageLibraryRequest.value = null
   library.value = library.value === id ? null : id
+}
+function insertFormula() {
+  if (locked.value || !studio.sourceReady()) return
+  clearSelection()
+  library.value = null
+  insertFormulaRequested.value = true
+  editing.value = true
 }
 async function insertTextBox(heading = false) {
   if (locked.value) return
@@ -371,7 +378,7 @@ const groups = computed<Group[]>(() => {
         ...(!studio.text.cellActive.value ? [{ label: 'paragraphGroup', text: 'paragraph', commands: [] }] : []),
       ] as Group[]) : []),
       { label: 'editingGroup', commands: [
-        { label: 'editTextCommand', icon: 'edit', run: editText, disabled: selectedTargets.value.length > 1 || !target || target.el.hasAttribute('data-studio-question-control') || (target.element === 'image' || target.element === 'shape') || (!mapped.value && !target.prop) },
+        { label: target?.tag === 'StudioFormula' ? 'editFormula' : 'editTextCommand', icon: 'edit', run: editText, disabled: selectedTargets.value.length > 1 || !target || target.el.hasAttribute('data-studio-question-control') || (target.element === 'image' || target.element === 'shape') || (!mapped.value && !target.prop) },
         { label: 'duplicateObject', icon: 'copy', run: () => target && duplicateBlock(studio, target), disabled: !duplicable.value },
         { label: 'deleteObject', icon: 'trash', run: () => target && deleteBlock(studio, target), disabled: !mapped.value },
       ] },
@@ -380,6 +387,7 @@ const groups = computed<Group[]>(() => {
       { label: 'textGroup', commands: [
         { label: 'blockHeading', icon: 'h1', run: () => insertTextBox(true) },
         { label: 'textBox', icon: 'edit', run: () => insertTextBox() },
+        { label: 'formula', icon: 'formula', run: insertFormula, disabled: !studio.sourceReady() },
       ] },
       { label: 'insertTab', commands: [
         { label: 'assets', icon: 'assets', run: () => openLibrary('assets'), pressed: library.value === 'assets' },

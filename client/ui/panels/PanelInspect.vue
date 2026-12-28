@@ -18,8 +18,8 @@ import { sourceEditLabel } from '../../source-label'
 import { readElement, resizeElement } from '../../md/elements'
 import { getBlock } from '../../md/lines'
 import { canStyle, readClasses, writeClasses } from '../../md/classes'
-import { canDuplicate, editSource, importMarkdownTable, deleteBlock, duplicateBlock, freePosition } from '../../actions'
-import { busy, editing, editComponentField, selectedComponentField, activePanel, missed, selection, selectedTargets } from '../../state'
+import { canDuplicate, editSource, importDisplayMath, importMarkdownTable, deleteBlock, duplicateBlock, freePosition } from '../../actions'
+import { busy, editing, editComponentField, selectedComponentField, activePanel, missed, reportError, selection, selectedTargets } from '../../state'
 import PropField from '../parts/PropField.vue'
 import StudioField from '../parts/StudioField.vue'
 import StudioIcon from '../parts/StudioIcon.vue'
@@ -29,8 +29,10 @@ import TextBoxFields from '../parts/TextBoxFields.vue'
 import ArrangeSelection from '../parts/ArrangeSelection.vue'
 import InteractionFields from '../parts/InteractionFields.vue'
 import MediaFields from '../parts/MediaFields.vue'
+import FormulaFields from '../parts/FormulaFields.vue'
 import TableFields from '../parts/TableFields.vue'
 import { usesAutoHeight } from '../../selection-target'
+import { conversionSource } from '../../md/formula'
 import { readInteraction } from '../../md/interactions'
 
 /**
@@ -49,6 +51,7 @@ const fieldName = computed(() => selectedComponentField.value?.name)
 
 const element = computed(() => selection.value?.range ? readElement(studio.content(), selection.value.range) : null)
 const range = computed(() => selection.value?.range ?? null)
+const canConvertFormula = computed(() => selection.value?.kind === 'math' && range.value && !!conversionSource(studio.content(), range.value))
 const interaction = computed(() => !!range.value && !!readInteraction(studio.content(), range.value))
 
 /** Whether this block can carry a class at all, in Markdown or as an attribute. */
@@ -172,7 +175,7 @@ async function remove() {
         <code v-if="location.file" class="studio-source-path">{{ location.file }}{{ location.line === null ? '' : ':' + location.line }}</code>
         <button class="studio-button" @click="activePanel = 'source'">{{ t('capOpenSource') }}</button>
       </template>
-      <template v-if="component && access === 'canvas'">
+      <template v-if="component && selection?.tag !== 'StudioFormula' && access === 'canvas'">
         <p class="studio-hint">{{ t('capComponentBody') }}</p>
         <button class="studio-button" @click="activePanel = 'source'">{{ t('capOpenSource') }}</button>
       </template>
@@ -185,7 +188,7 @@ async function remove() {
       <p v-if="access === 'canvas' && element?.kind === 'text'" class="studio-hint">{{ studio.text.supported.value ? t('textFormatInHome') : t('textSourceFallback') }}</p>
     </section>
 
-    <section v-if="selection && (access === 'fields' || access === 'canvas') && component && selection.tag !== 'StudioTable' && (!interaction || component.propsMode === 'declared')" class="studio-section">
+    <section v-if="selection && (access === 'fields' || access === 'canvas') && component && selection.tag !== 'StudioTable' && selection.tag !== 'StudioFormula' && (!interaction || component.propsMode === 'declared')" class="studio-section">
       <h3 class="studio-section__title">
         {{ t('componentProps', { name: component.name }) }}
       </h3>
@@ -214,6 +217,13 @@ async function remove() {
   </template>
 
   <template v-if="selectedTargets.length === 1 && selection && range && access === 'canvas'">
+    <section v-if="selection.kind === 'math'" class="studio-section">
+      <p class="studio-hint">{{ t(canConvertFormula ? 'formulaConvertHint' : 'formulaKeepSource') }}</p>
+      <button v-if="canConvertFormula" class="studio-button" :disabled="busy || editing" @click="importDisplayMath(studio, selection).catch(reportError)">
+        <StudioIcon name="formula" :size="14" /> {{ t('formulaConvert') }}
+      </button>
+    </section>
+
     <section v-if="selection.kind === 'table'" class="studio-section">
       <h3 class="studio-section__title">
         {{ t('table') }}
@@ -232,6 +242,7 @@ async function remove() {
     <section v-if="element?.kind === 'text'" class="studio-section"><TextBoxFields /></section>
     <section v-if="interaction" class="studio-section"><InteractionFields /></section>
     <section v-if="selection.tag === 'StudioMedia'" class="studio-section"><MediaFields /></section>
+    <section v-if="selection.tag === 'StudioFormula'" class="studio-section"><FormulaFields /></section>
     <section v-if="selection.tag === 'StudioTable'" class="studio-section"><TableFields /></section>
 
     <section class="studio-section">

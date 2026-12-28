@@ -45,6 +45,7 @@ function loadEditor(studio: any) {
     '../md/lines': lines, '../md/interactions': interactions,
     '../text/source': text, '../source-label': sourceLabel, '../state': state,
     '../context': { useStudio: () => studio }, '../composables/useDomEvent': { onDomEvent },
+    './FormulaEditor.vue': { default: { render: () => null } },
     './parts/StudioIcon.vue': { default: { render: () => null } },
   })
 }

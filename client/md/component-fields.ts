@@ -28,9 +28,10 @@ function literal(raw: string | undefined): string | null {
 export function readComponentString(content: string, range: SourceRange, prop: PropMeta): ComponentString {
   const opening = opensWithTag(getBlock(content, range))
   if (!opening) return { editable: false, reason: 'ambiguous' }
-  if (/(?:^|\s)(?:v-bind(?:\s|=|:\[)|:\[)/.test(opening.attrs))
+  const attributes = parseAttrs(opening.attrs)
+  if (attributes.some(attr => attr.name === 'v-bind' || (attr.bound && attr.name.startsWith('['))))
     return { editable: false, reason: 'dynamic' }
-  const attrs = parseAttrs(opening.attrs).filter(attr => sameAttr(attr.name, prop.name))
+  const attrs = attributes.filter(attr => sameAttr(attr.name, prop.name))
   if (attrs.length > 1) return { editable: false, reason: 'ambiguous' }
   const attr = attrs[0]
   if (!attr) {

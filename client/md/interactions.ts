@@ -3,7 +3,7 @@ import type { SourceRange } from '../types'
 import { createTextElement } from './elements'
 import { decodeEntities as decode, encodeEntities as encode } from './entities'
 import { formatPos } from './drag'
-import { append, getBlock, replaceBlock } from './lines'
+import { append, getBlock, maskCodeAndComments, replaceBlock } from './lines'
 import { parseObjectArray } from './literals'
 import { findAttr, opensWithTag, parseAttrs, sameAttr, writeAttr } from './tags'
 
@@ -131,12 +131,7 @@ export function readInteraction(content: string, range: SourceRange): Interactio
 
 /** Ignore examples in fenced code and HTML comments when finding controllers. */
 function interactionTags(content: string) {
-  let fence = ''
-  const masked = content.split('\n').map(line => {
-    const mark = line.match(/^\s*(`{3,}|~{3,})/)?.[1]
-    if (mark && (!fence || mark[0] === fence[0] && mark.length >= fence.length)) { fence = fence ? '' : mark; return line.replace(/./g, ' ') }
-    return fence ? line.replace(/./g, ' ') : line
-  }).join('\n').replace(/<!--[\s\S]*?-->/g, match => match.replace(/[^\n]/g, ' '))
+  const masked = maskCodeAndComments(content)
   return [...masked.matchAll(TAG_PATTERN)].map(match => ({
     tag: match[1], start: match.index!, end: match.index! + match[0].length,
     range: [content.slice(0, match.index).split('\n').length - 1, content.slice(0, match.index! + match[0].length).split('\n').length] as SourceRange,

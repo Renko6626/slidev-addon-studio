@@ -10,6 +10,7 @@ import { mappedElements } from '../dom'
 import { onDomEvent } from './useDomEvent'
 import { readDrag, writeDrag } from '../md/drag'
 import { readElement } from '../md/elements'
+import { patchFormula, readFormula } from '../md/formula'
 import { movePositions } from '../md/batch'
 import { geometryElement, positioningBox, promotionInsets, type PositionInsets } from '../geometry'
 import { boundsOf } from '../selection-geometry'
@@ -81,6 +82,7 @@ export function useTransformGizmo(context: {
   let startRotate = 0
   let autoHeight = true
   let imageRatio = false
+  let formulaFont: number | undefined
   let insets: PositionInsets = { left: 0, top: 0, right: 0, bottom: 0 }
   let pointerStart = { x: 0, y: 0 }
   let others: Box[] = []
@@ -114,6 +116,11 @@ export function useTransformGizmo(context: {
       return
     if (current.element === 'text' && readDrag(context.getContent(), current.range)?.pos?.h == null && next.type === 'resize' && !['e', 'w'].includes(next.handle))
       return
+    formulaFont = undefined
+    if (current.tag === 'StudioFormula' && next.type === 'resize' && next.handle.length === 2) {
+      formulaFont = readFormula(context.getContent(), current.range)?.fontSize
+      if (!formulaFont) return
+    }
 
     startBase = context.baseline()
     const targets = context.getTargets?.() ?? [current]
@@ -253,7 +260,21 @@ export function useTransformGizmo(context: {
       const angle = (-startRotate * Math.PI) / 180
       const localX = dx * Math.cos(angle) - dy * Math.sin(angle)
       const localY = dx * Math.sin(angle) + dy * Math.cos(angle)
-      box = target.element === 'shape' ? resizeShapeBox(startBox, gesture.handle, localX, localY, startRotate, event.shiftKey) : resize(startBox, gesture.handle, localX, localY, target.element === 'text' ? false : target.element === 'image' ? imageRatio : event.shiftKey, startRotate)
+      if (formulaFont) {
+        // Project the pointer onto the diagonal so both axes scale the glyphs.
+        const sx = gesture.handle.includes('w') ? -1 : 1
+        const sy = gesture.handle.includes('n') ? -1 : 1
+        const { w, h } = startBox
+        const ratio = Math.max(1 / formulaFont, 1 + (sx * localX * w + sy * localY * h) / (w * w + h * h))
+        box = resize(startBox, gesture.handle, sx * w * (ratio - 1), 0, true, startRotate)
+      }
+      else if (target.element === 'shape') {
+        box = resizeShapeBox(startBox, gesture.handle, localX, localY, startRotate, event.shiftKey)
+      }
+      else {
+        const keepRatio = target.element === 'text' || target.tag === 'StudioFormula' ? false : target.element === 'image' ? imageRatio : event.shiftKey
+        box = resize(startBox, gesture.handle, localX, localY, keepRatio, startRotate)
+      }
       edges = {
         left: gesture.handle.includes('w'),
         right: gesture.handle.includes('e'),
@@ -262,7 +283,7 @@ export function useTransformGizmo(context: {
       }
     }
 
-    if (snapEnabled.value && !event.altKey && !(imageRatio && gesture.type === 'resize') && !(gesture.type === 'resize' && (startRotate !== 0 || target.element === 'shape' && event.shiftKey))) {
+    if (snapEnabled.value && !event.altKey && !formulaFont && !(imageRatio && gesture.type === 'resize') && !(gesture.type === 'resize' && (startRotate !== 0 || target.element === 'shape' && event.shiftKey))) {
       const result = snapBox(box, {
         canvas: { w: canvas.slideWidth.value, h: canvas.slideHeight.value },
         others,
@@ -336,7 +357,7 @@ export function useTransformGizmo(context: {
     // Only an edge that moved vertically fixes the height. A purely horizontal
     // resize used to freeze it too, writing a number the element was never
     // painted at.
-    const changedHeight = gesture?.type === 'resize' && /[ns]/.test(gesture.handle)
+    const changedHeight = gesture?.type === 'resize' && !formulaFont && /[ns]/.test(gesture.handle)
     armed.value = false
     active.value = false
     guides.value = []
@@ -348,7 +369,9 @@ export function useTransformGizmo(context: {
     const pos: DragPos = { ...local, h: autoHeight && !changedHeight ? null : local.h, rotate: startRotate }
 
     const content = context.getContent()
-    const next = writeDrag(content, target.range, pos)
+    let next = writeDrag(content, target.range, pos)
+    if (formulaFont)
+      next = patchFormula(next, target.range, { fontSize: scaledFont(formulaFont, box.w) })
     const label = wasResize ? action('actionResize') : action('actionMove')
 
     // Keep an already-positioned object's painted preview until HMR lands.
@@ -420,6 +443,10 @@ export function useTransformGizmo(context: {
     }
   }
 
+  function scaledFont(font: number, width: number) {
+    return Math.round(font * width / startBox.w * 100) / 100
+  }
+
   function paint(box: Box, rotate: number) {
     if (!painted || !document.contains(painted)) return
 
@@ -433,7 +460,8 @@ export function useTransformGizmo(context: {
     painted.style.left = `${box.x - origin.x}px`
     painted.style.top = `${box.y - origin.y}px`
     painted.style.width = `${box.w}px`
-    if (!autoHeight || gesture?.type === 'resize' && /[ns]/.test(gesture.handle))
+    if (formulaFont) painted.style.fontSize = scaledFont(formulaFont, box.w) + 'px'
+    if (!autoHeight || gesture?.type === 'resize' && !formulaFont && /[ns]/.test(gesture.handle))
       painted.style.height = `${box.h}px`
     painted.style.transform = rotate ? `rotate(${rotate}deg)` : ''
     painted.style.transformOrigin = 'center center'

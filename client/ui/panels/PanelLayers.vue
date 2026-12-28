@@ -54,7 +54,8 @@ function choose(item: StudioLayer) {
 }
 function summary(item: StudioLayer) {
   const el = item.target.el
-  return (el.getAttribute('alt') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 70)
+  const latex = item.target.tag === 'StudioFormula' ? el.querySelector('annotation[encoding="application/x-tex"]')?.textContent : null
+  return (latex || el.getAttribute('alt') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 70)
 }
 </script>
 

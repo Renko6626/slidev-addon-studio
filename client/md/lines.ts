@@ -12,6 +12,16 @@ export function toLines(content: string) {
   return content.split(/\r?\n/)
 }
 
+/** Hide fenced examples and comments without shifting source offsets or line numbers. */
+export function maskCodeAndComments(content: string) {
+  let fence = ''
+  return content.split('\n').map(line => {
+    const mark = line.match(/^\s*(`{3,}|~{3,})/)?.[1]
+    if (mark && (!fence || mark[0] === fence[0] && mark.length >= fence.length)) { fence = fence ? '' : mark; return line.replace(/./g, ' ') }
+    return fence ? line.replace(/./g, ' ') : line
+  }).join('\n').replace(/<!--[\s\S]*?-->/g, match => match.replace(/[^\n]/g, ' '))
+}
+
 export function getBlock(content: string, range: SourceRange): string {
   return toLines(content).slice(range[0], range[1]).join('\n')
 }

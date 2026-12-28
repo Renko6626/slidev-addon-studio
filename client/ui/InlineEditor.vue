@@ -5,19 +5,22 @@ import type { ComponentFieldTarget } from '../component-fields'
 import { componentFieldElement, resolveComponentField } from '../component-fields'
 import { readComponentString, writeComponentString } from '../md/component-fields'
 import { useCatalog } from '../composables/useCatalog'
-import type { SourceRange } from '../types'
-import { nextTick, onScopeDispose, ref, watch } from 'vue'
+import type { SourceRange, StudioTarget } from '../types'
+import { nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { getBlock, replaceBlock } from '../md/lines'
-import { editing, editPointer, editSourceRequested, editComponentField, selectedComponentField, activePanel, inspectorVisible, reportError, selectAllOnEdit, selection } from '../state'
+import { editing, editPointer, editSourceRequested, insertFormulaRequested, editComponentField, selectedComponentField, activePanel, inspectorVisible, reportError, selectAllOnEdit, selection } from '../state'
 import { readEditableText, editableTextTarget } from '../text/source'
 import { sourceEditLabel } from '../source-label'
 import { useStudio } from '../context'
 import { onDomEvent } from '../composables/useDomEvent'
 import StudioIcon from './parts/StudioIcon.vue'
+import FormulaEditor from './FormulaEditor.vue'
 
 const studio = useStudio()
 const { components } = useCatalog()
-const mode = ref<'plain' | 'rich' | 'source'>('source')
+const mode = ref<'plain' | 'rich' | 'source' | 'formula'>('source')
+const formulaEditor = ref<InstanceType<typeof FormulaEditor> | null>(null)
+const formulaTarget = shallowRef<StudioTarget | null>(null)
 const draft = ref('')
 const box = ref<HTMLTextAreaElement | null>(null)
 const rect = ref<{ left: number, top: number, width: number } | null>(null)
@@ -64,6 +67,7 @@ function releaseSurface() {
 
 function release() {
   releaseSurface()
+  formulaTarget.value = null
   held.value = null
   propKey = null
   field = null
@@ -108,6 +112,14 @@ watch(editing, async open => {
   const selectAll = selectAllOnEdit.value
   selectAllOnEdit.value = false
   let target = selection.value
+  const inserting = insertFormulaRequested.value
+  insertFormulaRequested.value = false
+  if (inserting || (!forceSource && target?.tag === 'StudioFormula' && target.range && !target.nested)) {
+    editBase = studio.baseline()
+    formulaTarget.value = inserting ? null : target
+    mode.value = 'formula'
+    return
+  }
   if (!target) { editing.value = false; return }
 
   editBase = studio.baseline()
@@ -193,6 +205,10 @@ watch(editing, async open => {
 })
 
 async function writeDraft() {
+  if (mode.value === 'formula') {
+    if (!formulaEditor.value) throw new Error(t('finishEditing'))
+    return formulaEditor.value.apply()
+  }
   if (mode.value === 'rich') {
     if (studio.text.changed()) await studio.text.apply(editBase)
     return
@@ -276,7 +292,7 @@ onDomEvent<KeyboardEvent>(document, 'keydown', event => {
 }, { capture: true })
 
 onDomEvent<PointerEvent>(document, 'pointerdown', event => {
-  if (!editing.value || (mode.value === 'source' ? !box.value : !editable)) return
+  if (!editing.value || mode.value === 'formula' || (mode.value === 'source' ? !box.value : !editable)) return
   const target = event.target
   if (!(target instanceof Node)) return
   if (editable?.contains(target) || (target instanceof Element && target.closest('.studio-inline'))) return
@@ -294,7 +310,9 @@ onScopeDispose(release)
 </script>
 
 <template>
-  <div v-if="editing && rect" class="studio-inline"
+  <FormulaEditor v-if="editing && mode === 'formula'" ref="formulaEditor" :target="formulaTarget" :baseline="editBase" :saving="saving"
+    @apply="apply().catch(reportError)" @cancel="cancel" />
+  <div v-else-if="editing && rect" class="studio-inline"
     :class="{ 'studio-inline--floating': mode !== 'source' }"
     :style="mode !== 'source'
       ? { left: `${rect.left}px`, top: `${Math.max(4, rect.top - 42)}px` }
