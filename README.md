@@ -16,8 +16,9 @@ Git services and a workbench are not required.
 
 ## Version and installation
 
-Studio addon `0.6.0` fixes free-position selection rebinding, drag geometry,
-positioned text editing and undo/redo. See the [addon release notes](docs/releases/0.6.0.md).
+Studio addon `0.6.1` adds editable LaTeX formula boxes, background and transition
+presets, and improved project handoff to coding agents. See the
+[addon release notes](docs/releases/0.6.1.md).
 
 - **Windows x64, 0.6.0:** [Tauri 2 desktop](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.6.0) is the desktop client. The NSIS installer is approximately 30 MiB (30.2348 MiB measured), compared with the previous 159 MiB Electron online ZIP. Standard projects on the same drive share their dependencies. See the [desktop release notes](docs/releases/desktop-0.6.0.md).
 - The previous [Electron 0.5.5](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.5.5) remains available as a historical release; the Electron source and build path are retired.
@@ -45,7 +46,7 @@ pnpm add -D "link:../slidev-addon-studio"
 To install the published addon from npm:
 
 ```bash
-pnpm add -D slidev-addon-studio@npm:@renko_1055/slidev-addon-studio@0.6.0
+pnpm add -D slidev-addon-studio@npm:@renko_1055/slidev-addon-studio@0.6.1
 ```
 
 Keep the alias `slidev-addon-studio`; installing that name without the alias

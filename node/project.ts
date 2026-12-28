@@ -74,6 +74,7 @@ const LEGACY_AGENTS = new Set([
   'cdafda3b821f9a1df56c66a8a0a20a820466e40fd48cf10ff306e918e4b061c5', // 58b4372
   '070bac97253537e2465517c05067801676eebad84931bc76b673e35c98ff2ade', // 10a1f40
   '52cf844c55dd86f21619c7060369fe19062c985e24e5e6549e578a8adfa3899b', // 0dfedeb
+  'ed47c0f0891a7175f3401b83225c70b1c9ef08d96d5ea19837453af1d7d6218f', // ac8307f
 ])
 
 function normalizeNewlines(text: string) {

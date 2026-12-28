@@ -2,9 +2,14 @@
 
 从 0.6.0 起，Tauri 2 是唯一 Windows 桌面架构；0.6.0 实机通过后，仓库移除 Electron 壳和 Forge，统一为 desktop/。产品定位与约束见 [overall](overall.md)。
 
+## Studio addon 0.6.1
+
+- 新增可独立拖动、编辑和缩放的 LaTeX 公式框，支持模板、符号和独立公式块转换。设计与切换工具栏、工程约定与源码交接也有更新。详见[编辑器说明](releases/0.6.1.md)。
+- 桌面客户端保持 0.6.0。已安装工程可从“文件 → 检查编辑器更新”单独升级 Studio。
+
 ## Studio addon 0.6.0 与 Tauri 桌面 0.6.0
 
-- [npm Studio addon 0.6.0](https://www.npmjs.com/package/@renko_1055/slidev-addon-studio/v/0.6.0) 已公开发布，registry 的 `latest` 为 0.6.0，归档 SHA-1 为 `e5cd1064573042228c4b86ac3126768dc6cebea1`。[桌面 0.6.0](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.6.0) 使用该精确版本构建。
+- [npm Studio addon 0.6.0](https://www.npmjs.com/package/@renko_1055/slidev-addon-studio/v/0.6.0) 已公开发布，归档 SHA-1 为 `e5cd1064573042228c4b86ac3126768dc6cebea1`。[桌面 0.6.0](https://github.com/Renko6626/slidev-addon-studio/releases/tag/desktop-v0.6.0) 使用该精确版本构建。
 - 自由定位后的选区重绑、定位几何、文字编辑及撤销重做已修复；废弃动作已清理。详见[编辑器说明](releases/0.6.0.md)。
 - Windows 标准工程按盘符共享依赖；额外依赖或同盘共享目录不可用时独立安装。同盘标准工程后续可秒级复用。客户端查新优先打开 Tauri 安装包直链，编辑器更新一次确认后自动准备并重进。
 - 正式 Tauri 构建实测 NSIS 30.2348 MiB、便携 ZIP 44.3554 MiB；解包核对 1,270 个资源文件、ZIP CRC、x64 主程序文件版本 0.6.0.0 及 npm addon 内容一致。详见[桌面说明](releases/desktop-0.6.0.md)和 [Tauri 指南](../desktop/README.md)。
